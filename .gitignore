@@ -1,0 +1,99 @@
+# ==============================================================================
+# TuneAI Global .gitignore
+# Stack: Flutter (Dart) + ASP.NET Core Web API (C#) + SQL Server + IDEs
+# ==============================================================================
+
+# --- Secrets and Environment Files (NEVER COMMIT) ---
+.env
+.env.*
+secrets.json
+*.key
+*.pem
+*.pfx
+*.cer
+*.crt
+appsettings.*.local.json
+appsettings.Production.json
+
+# --- .NET & Visual Studio ---
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+bld/
+[Bb]uild/
+*.user
+*.userosscache
+*.sln.docstates
+*.suo
+*.userprefs
+.vs/
+.dotnet/
+TestResults/
+*.GeneratedMSBuildEditorConfig.editorconfig
+
+# --- Flutter & Dart ---
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+tuneai-mobile/build/
+build/
+tuneai-mobile/.flutter-plugins
+tuneai-mobile/.flutter-plugins-dependencies
+tuneai-mobile/.metadata
+
+# Android-specific within Flutter
+**/android/.gradle
+**/android/captures/
+**/android/gradlew
+**/android/gradlew.bat
+**/android/local.properties
+**/android/GeneratedPluginRegistrant.java
+**/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+**/android/.cxx/
+**/android/app/build/
+*.keystore
+*.jks
+
+# iOS-specific within Flutter
+**/ios/Flutter/App.framework
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/app.flx
+**/ios/Flutter/app.zip
+**/ios/Flutter/flutter_assets/
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/profile
+**/ios/debug
+**/ios/Runner.xcworkspace/xcuserdata/
+
+# --- Database & SQL Server Data Files ---
+*.mdf
+*.ldf
+*.ndf
+*.bak
+
+# --- Operating System & General IDEs ---
+.DS_Store
+Thumbs.db
+ehthumbs.db
+[Tt]emp/
+[Tt]mp/
+.idea/
+*.swp
+*.swo
+*~
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# --- AI Assistant metadata & Scratch ---
+.gemini/
+.cursor/
