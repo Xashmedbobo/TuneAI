@@ -1,137 +1,136 @@
-# TuneAI Architecture Specification
+# TuneAI Comprehensive Architecture Specification
 
 ## 1. Executive Summary & System Overview
 
-TuneAI is an AI-powered car tuning application designed to provide automotive enthusiasts with a visual tuning studio. Users can photograph or select their vehicles, choose tuning styles (widebody, aerodynamics, stance, cyberpunk, track-ready), specify custom modifications, and generate hyper-realistic concept renderings.
+**TuneAI** is an AI-powered car tuning mobile platform engineered for automotive enthusiasts and digital creators. The platform enables users to capture or upload high-resolution photographs of their vehicles, apply specialized automotive tuning styles (Sport, Luxury, Black Edition, Racing, JDM, Stance, Off-road, Vintage Restomod, Cyberpunk, Custom), toggle granular aero/chassis components, and generate photo-realistic concept renderings.
 
-### System Architecture Diagram
+The technical architecture is strictly standardized on:
+- **Mobile Client**: Flutter & Dart (Cross-platform Android & iOS)
+- **Backend API**: ASP.NET Core 8.0 Web API (C#)
+- **Database Engine**: Microsoft SQL Server with non-clustered indexing and dedicated binary streaming endpoints for `VARBINARY(MAX)` image persistence
+- **AI Synthesis**: OpenAI Image Editing API (`/v1/images/edits` with `multipart/form-data`) using modern GPT Image models (`gpt-image-2.5-sunburst`, `gpt-image-2`)
+- **Security & Authorization**: JWT Bearer token authentication with BCrypt password hashing and role-based access control (Admin / Member)
+- **Financial & Monetization Ledger**: Double-entry credit ledger, atomic reservation/refund state machine, and idempotent purchase processing
 
 ```
-+-------------------------------------------------------------+
-|                     Flutter Mobile App                      |
-| (Cross-platform Dart client: Android & iOS, Theme, UI/UX)   |
-+------------------------------+------------------------------+
-                               | HTTPS / JSON & Binary Streams
-                               v
-+-------------------------------------------------------------+
-|                 ASP.NET Core Web API (C#)                   |
-|  - Request Validation & Authentication Gateway              |
-|  - Credit Ledger & Quotas Enforcement                       |
-|  - AI Orchestration & Prompt Context Enrichment             |
-|  - Binary Image Ingestion & Streaming Endpoints             |
-+---------------+-----------------------------+---------------+
-                |                             |
-                | EF Core / TDS               | HTTPS / REST
-                v                             v
-+-------------------------------+  +--------------------------+
-|     Microsoft SQL Server      |  |      OpenAI Image API    |
-| - Users & Credit Transactions |  |  - DALL-E-3 Generations  |
-| - CarProjects Metadata        |  |  - High-res B64 Images   |
-| - GenerationRequests History  |  |  - Content Policy Engine |
-| - GeneratedImages (VARBINARY) |  +--------------------------+
-+-------------------------------+
++-------------------------------------------------------------------------+
+|                           Flutter Mobile Client                         |
+|  - 22 Responsive Screens (Studio, Compare, Garage, History, Store, etc) |
+|  - State Management: Provider Pattern (Auth, Garage, Tuning, Credits)    |
+|  - Persistence: SharedPreferences Token Storage & Cache                 |
++------------------------------------+------------------------------------+
+                                     | HTTPS (REST / JSON & Binary Streams)
+                                     v
++-------------------------------------------------------------------------+
+|                       ASP.NET Core 8.0 Web API                          |
+|  - JWT Bearer Authentication & Role-Based Access Control (RBAC)         |
+|  - Global Exception Handling, Model Validation & Request Auditing       |
+|  - Atomic Credit Deduction & Automatic Failure Refund Engine            |
+|  - OpenAI Image-to-Image Multipart/Form-Data Orchestrator              |
++-------------------+---------------------------------+-------------------+
+                    |                                 |
+                    | Entity Framework Core / TDS     | HTTPS / REST (Multipart)
+                    v                                 v
++--------------------------------------+   +------------------------------+
+|         Microsoft SQL Server         |   |       OpenAI Image API       |
+|  - Users & Roles (BCrypt Hashes)     |   |  - POST /v1/images/edits     |
+|  - CarProjects (Original Binary)     |   |  - Image-to-Image Transforms |
+|  - GenerationRequests & Status Audit |   |  - Prompt Conditioning       |
+|  - GeneratedImages (Output Binary)   |   |  - Content Policy Validation |
+|  - CreditTransactions & Purchases    |   +------------------------------+
+|  - Notifications & AuditLogs         |
++--------------------------------------+
 ```
 
 ---
 
 ## 2. Component Responsibilities
 
-### 2.1 Responsibilities of the Flutter Application (`tuneai-mobile`)
-The Flutter client is responsible for delivering a low-latency, responsive user interface and managing local presentation state:
-- **Vehicle Presentation & Capture**: Camera integration and photo selection for user cars, along with client-side image compression and format normalization prior to backend upload.
-- **Tuning Studio UX**: Interactive selector for styling presets (Widebody, Time-Attack, Stance, Cyberpunk, Restomod), body parts toggling (spoilers, fenders, wheels, diffusers), and custom prompt input.
-- **Credit Balance & State Display**: Displaying available credits, estimated cost per generation, real-time generation progress indicators, and historical tuning galleries.
-- **Secure Communication**: Interacting with the ASP.NET Core API via typed HTTP clients, handling client-side caching of images, offline state detection, and friendly error alerts.
+### 2.1 Flutter Mobile Client (`tuneai-mobile`)
+The Flutter client delivers an automotive-grade dark-themed UI adhering to reactive architectural principles:
+- **Presentation Layer (22 Dedicated Screens)**:
+  1. `SplashScreen`: Cold-boot branding, session validation, and intelligent routing.
+  2. `OnboardingScreen`: 3-stage visual introduction highlighting AI car tuning, garage management, and custom style controls.
+  3. `AuthScreen`: Dual-mode Login / Registration with BCrypt credential validation on the backend.
+  4. `HomeScreen`: Quick studio launch, real-time credit status pill, recent projects carousel, and style inspiration grid.
+  5. `TuningStudioScreen`: Central workspace integrating vehicle selection, style cards, part options, prompt input, and generation triggers.
+  6. `ImagePickerScreen`: High-resolution gallery selection or live camera capture with pre-flight format validation.
+  7. `StyleSelectionScreen`: Visual grid of all 10 tuning styles with detailed automotive modifiers.
+  8. `TuningOptionsScreen`: Granular part toggles (widebody kits, rear wings, carbon diffusers, forged wheels, exhaust tips).
+  9. `PromptInputScreen`: Natural language design conditioning with automotive keyword shortcuts.
+  10. `GenerationProgressScreen`: Multi-phase visual rendering progress indicator with real-time status polling.
+  11. `GeneratedResultScreen`: High-definition display of generated output with generation metrics.
+  12. `BeforeAfterScreen`: Interactive split-screen slider for instantaneous original vs. tuned comparisons.
+  13. `SaveShareScreen`: Export rendered concepts, download to device, or share via native system sheets.
+  14. `GarageScreen`: User vehicle portfolio, project renaming, deletion, and quick retune options.
+  15. `ProjectDetailScreen`: Detailed breakdown of vehicle specifications, modifications, and generation history.
+  16. `GenerationHistoryScreen`: Chronological timeline of all historical prompts, styles, costs, and statuses.
+  17. `CreditHistoryScreen`: Real-time transaction ledger displaying deposits, deductions, and refunds.
+  18. `PurchaseCreditsScreen`: Tiered credit package store with instant checkout and balance updates.
+  19. `ProfileScreen`: User avatar, statistics summary (projects, renders, credits spent), and profile editing.
+  20. `SettingsScreen`: Theme preferences, API server address overrides, cache clearing, and account deletion workflow.
+  21. `HelpSupportScreen`: Automotive FAQ accordion, support ticketing, and contact channels.
+  22. `LegalTermsScreen`: Privacy policy, terms of service, and AI content generation disclaimers.
 
-### 2.2 Responsibilities of the ASP.NET Core Web API (`TuneAI.Backend`)
-The ASP.NET Core Web API serves as the core system orchestrator, security perimeter, and transactional boundary:
-- **API Surface & Validation**: Providing clean RESTful endpoints (`/api/carprojects`, `/api/generationrequests`, `/api/health`) with request validation.
-- **Credit Ledger Transactions**: Atomically checking and deducting credits prior to calling upstream AI endpoints, and applying refunds if generations fail unexpectedly.
-- **Context Enrichment**: Transforming simple user inputs into automotive-specific engineering prompts optimized for OpenAI Image generation.
-- **OpenAI Integration & Isolation**: Shielding OpenAI API credentials and internal rate limits from client exposure, enforcing timeouts, and parsing JSON/Base64 payloads.
-- **Database & Binary Management**: Managing Entity Framework Core entities, storing original photos and generated results into SQL Server, and streaming binary images directly to clients with caching headers.
+- **State Management & Architecture**:
+  - `AuthProvider`: Manages JWT tokens, session lifecycle, and authenticated user profiles.
+  - `GarageProvider`: Manages car projects, vehicle photo uploads, and project mutations.
+  - `TuningProvider`: Manages tuning studio state, style presets, custom prompts, and AI execution.
+  - `CreditsProvider`: Tracks live balance, available packages, purchase flows, and ledger logs.
+  - `NotificationsProvider`: Polls unread alerts and coordinates in-app notifications.
 
----
-
-## 3. Database & Image Binary Storage in SQL Server
-
-### 3.1 Schema & Table Segregation
-Image data and relational metadata are structured into five core tables:
-1. `dbo.Users`: Account profile, status flag, and balance constraints (`CHECK (AvailableCredits >= 0)`).
-2. `dbo.CarProjects`: Vehicle metadata (Make, Model, Year, Notes) and source photo binary (`OriginalImageData VARBINARY(MAX)`).
-3. `dbo.GenerationRequests`: State machine tracking generation progress (`Pending` -> `Processing` -> `Completed` / `Failed`), prompt records, OpenAI request IDs, and error diagnostics.
-4. `dbo.GeneratedImages`: AI output records, dimensions, mime type, revised prompt, and raw image bytes (`ImageData VARBINARY(MAX)`).
-5. `dbo.CreditTransactions`: Double-entry audit ledger recording all credit acquisitions, usage, and refunds.
-
-### 3.2 Binary Storage Strategy (`VARBINARY(MAX)`)
-Storing image binaries directly in SQL Server satisfies strict consistency, unified transactional backups, and single-data-store simplicity:
-- **Avoid Table Scan Overhead**: Non-clustered indexes on `CarProjects` and `GeneratedImages` include only foreign keys, IDs, and metadata columns (e.g. `Width`, `Height`, `ContentType`, `CreatedAtUtc`), excluding `VARBINARY(MAX)` from index pages.
-- **Projection Queries**: Metadata queries (`GET /api/carprojects`) explicitly select metadata only (omitting `OriginalImageData` or using boolean indicators like `HasOriginalImage = ImageData != null`).
-- **Dedicated Streaming Endpoints**: Dedicated endpoints (`GET /api/carprojects/{id}/image` and `GET /api/generationrequests/images/{id}`) query the binary column and return `File(bytes, contentType)`, ensuring API responses for lists remain lightweight (kilobytes instead of megabytes).
-
----
-
-## 4. Backend Communication with OpenAI Image API
-
-```
-Flutter Client               TuneAI.Backend                 OpenAI Image API
-     |                             |                               |
-     | 1. POST /generationrequests |                               |
-     |---------------------------->|                               |
-     |                             | 2. Deduct credits & init req  |
-     |                             | 3. Build enriched prompt      |
-     |                             | 4. POST /v1/images/gen (B64)  |
-     |                             |------------------------------>|
-     |                             | 5. Process prompt & render    |
-     |                             |<------------------------------|
-     |                             | 6. Decode Base64 to byte[]    |
-     |                             | 7. Save to SQL Server         |
-     | 8. 201 Created (Metadata)   |    (GeneratedImages table)    |
-     |<----------------------------|                               |
-     |                             |                               |
-     | 9. GET /images/{id}         |                               |
-     |---------------------------->|                               |
-     | 10. Stream PNG binary       |                               |
-     |<----------------------------|                               |
-```
-
-1. **Prompt Engineering & Context Enrichment**: The backend combines vehicle details (`Make`, `Model`, `Year`), the selected style preset, target parts, and user prompt into an automotive concept generation prompt.
-2. **Payload & Format Negotiation**: Requests are sent to OpenAI's `/v1/images/generations` using `model: "dall-e-3"`, specifying `response_format: "b64_json"`. This avoids external image URL expiration and eliminates secondary downloads.
-3. **Binary Ingestion**: The backend decodes the Base64 response into a native `byte[]` array, records metadata (`SizeBytes`, `Width`, `Height`, `RevisedPrompt`), and writes it to `dbo.GeneratedImages`.
+### 2.2 ASP.NET Core Web API (`TuneAI.Backend`)
+The backend orchestrates all security, business rules, transactional guarantees, and external AI integrations:
+- **Authentication & Authorization**: Issues HMAC-SHA256 signed JWT tokens (configurable lifetime) and refresh tokens. Role-based policies restrict administration endpoints to `Admin` users.
+- **Credit Engine**: Guarantees atomic credit deductions via SQL Server transactional updates (`AvailableCredits >= cost`). Employs a non-reentrant refund mechanism when upstream AI calls fail.
+- **Prompt Engineering & Context Enrichment**: Blends vehicle make/model/year with tuning style parameters, aero components, and user prompt instructions to produce photorealistic automotive prompts.
+- **OpenAI Proxy & Image Transformation**: Transmits original vehicle images and conditioning prompts via `multipart/form-data` to `/v1/images/edits`. Handles Base64 or URL responses, image byte extraction, and error code normalization.
+- **Streaming Endpoints**: Serves raw image payloads (`image/png`, `image/jpeg`) with cache control headers, preventing binary bloat in standard REST JSON listings.
 
 ---
 
-## 5. Secret Management
+## 3. Database Architecture & Binary Storage
 
-API keys and connection strings must never be stored in source code:
-1. **Local Development**:
-   - .NET Secret Manager (`dotnet user-secrets`) stores developer secrets on the local machine outside the repository path:
-     ```bash
-     dotnet user-secrets init --project TuneAI.Backend
-     dotnet user-secrets set "OpenAI:ApiKey" "sk-your-openai-api-key" --project TuneAI.Backend
-     dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=...;Database=TuneAIDb;..." --project TuneAI.Backend
-     ```
-2. **CI/CD & Production**:
-   - Environment variables (`TUNEAI_OPENAI__APIKEY`, `ConnectionStrings__DefaultConnection`) or cloud vaults (Azure Key Vault, AWS Secrets Manager) inject secrets at startup.
-3. **Mobile Client Protection**:
-   - The Flutter application never receives the OpenAI API key. All AI operations are proxied through authenticated backend endpoints.
+### 3.1 SQL Server Entity Model
+The schema comprises 8 core relational entities designed for ACID compliance and performance:
+1. `Users`: Identity, email uniqueness, BCrypt password hash, role (`Member`/`Admin`), available credits constraint (`CHECK (AvailableCredits >= 0)`), and refresh token data.
+2. `CarProjects`: Vehicle metadata (Make, Model, Year, Notes), ownership link (`UserId`), archive state (`IsArchived`), and original vehicle binary (`OriginalImageData VARBINARY(MAX)`).
+3. `GenerationRequests`: Tracks request lifecycle (`Pending` -> `Processing` -> `Completed` / `Failed`), execution mode (`ImageToImage` / `TextToImage`), style preset, enriched prompt, OpenAI request ID, credit cost, and failure diagnostics.
+4. `GeneratedImages`: Output image binary (`ImageData VARBINARY(MAX)`), revised prompt, file size, dimensions (`Width`, `Height`), and MIME type.
+5. `CreditTransactions`: Double-entry audit ledger recording every credit debit, purchase deposit, bonus, or failed-generation refund.
+6. `Purchases`: Commercial store purchase ledger with unique `PaymentReference` constraints ensuring idempotent store billing.
+7. `Notifications`: In-app notification center tracking user notifications, status, and read receipts.
+8. `AuditLogs`: Security and administrative audit trail recording critical actions, IP addresses, and actors.
+
+### 3.2 Binary Optimization Strategy
+- **Index Segregation**: `VARBINARY(MAX)` columns are strictly excluded from all non-clustered indexes. Only keys, timestamps, and filter fields are indexed.
+- **DTO Projection**: Listing queries (`GET /api/carprojects`, `GET /api/tuning/history`) project lightweight records without image byte arrays.
+- **Dedicated Streams**: `GET /api/carprojects/{id}/image` and `GET /api/tuning/images/{id}` stream raw image bytes directly using HTTP 200 File responses.
 
 ---
 
-## 6. Error Handling Strategy for AI Generation
+## 4. Real AI Image Generation: Image-to-Image Workflow
 
-Image generation in AI pipelines involves network latency, content moderation, rate limiting, and model limits. The backend handles errors through structured resilience patterns:
+Modern OpenAI image-to-image editing uses `/v1/images/edits`:
+1. **Request Validation**: Validates user ownership, image MIME types (PNG, JPEG, WebP), file size (< 30MB), and available credits.
+2. **Credit Reservation**: Atomic credit deduction is committed to the database before invoking OpenAI.
+3. **Payload Construction**:
+   - Original car image bytes formatted as `multipart/form-data` form field `image`.
+   - Prompt conditioned with automotive terminology, camera perspective retention, and lighting cues.
+   - Model parameter configured to supported editing models (e.g., `gpt-image-2.5-sunburst` or `gpt-image-2`).
+4. **Execution & Resiliency**:
+   - Upstream HTTP timeouts set to 120 seconds.
+   - Transient 429 rate limits handled with backoff.
+5. **Persistence or Refund**:
+   - **Success**: Generated bytes parsed, stored in `dbo.GeneratedImages`, and request marked `Completed`.
+   - **Failure**: Upstream errors caught, request marked `Failed`, and a credit `Refund` transaction is issued immediately to restore user balance.
 
-### 6.1 Classification of Error States
-- **Content Moderation / Policy Violations (`HTTP 400 - content_policy_violation`)**:
-  - The backend catches OpenAI's safety trigger, sets `GenerationRequests.Status = 'Failed'`, logs the diagnostic code, and informs the user that the car design prompt violated safety guidelines.
-- **Rate Limits & Quota Exhaustion (`HTTP 429 - rate_limit_exceeded`)**:
-  - Transient 429 responses trigger exponential backoff. If max retries are exceeded, the request is marked `Failed` with code `RATE_LIMIT_EXCEEDED`.
-- **Upstream Timeouts & Network Failures (`TaskCanceledException`, `HttpRequestException`)**:
-  - Managed by `HttpClient.Timeout` (120 seconds). When a timeout occurs, the request status is updated to `Failed` with code `TIMEOUT`.
-- **System or Unknown Errors**:
-  - Captured by global exception filters; database state is updated to ensure requests do not hang in `Processing` indefinitely.
+---
 
-### 6.2 Transactional Credit Refund Policy
-- If generation fails due to upstream API errors, rate limits, or network timeouts, the system records a `CreditTransaction` of type `Refund` and restores the user's `AvailableCredits` balance.
-- If prompt validation fails prior to execution, no credits are deducted.
+## 5. Security & Secret Management
+
+- **Zero Client Secret Exposure**: Flutter application contains no private API keys or database connection strings.
+- **Local Development**: Managed using .NET User Secrets (`dotnet user-secrets set "OpenAI:ApiKey"`).
+- **Production Deployments**: Configured via environment variables (`TUNEAI_OPENAI__APIKEY`, `TUNEAI_JWT__SECRETKEY`, `ConnectionStrings__DefaultConnection`).
+- **Cryptographic Storage**: User passwords hashed using BCrypt with individual salts.
+- **Ownership Verification**: All project, image, and credit endpoints enforce explicit ownership checks comparing the authenticated `ClaimTypes.NameIdentifier` against the resource's `UserId`.

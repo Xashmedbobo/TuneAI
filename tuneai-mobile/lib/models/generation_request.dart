@@ -6,6 +6,7 @@ class GenerationRequest {
   final String style;
   final String? targetParts;
   final String resolution;
+  final String requestMode;
   final String status;
   final String openAiModel;
   final String? errorCode;
@@ -23,6 +24,7 @@ class GenerationRequest {
     required this.style,
     this.targetParts,
     required this.resolution,
+    this.requestMode = 'ImageToImageEdit',
     required this.status,
     required this.openAiModel,
     this.errorCode,
@@ -36,20 +38,21 @@ class GenerationRequest {
   factory GenerationRequest.fromJson(Map<String, dynamic> json) {
     return GenerationRequest(
       id: json['id'] as String,
-      carProjectId: json['carProjectId'] as String,
-      userId: json['userId'] as String,
-      prompt: json['prompt'] as String,
-      style: json['style'] as String,
+      carProjectId: json['carProjectId'] as String? ?? '',
+      userId: json['userId'] as String? ?? '',
+      prompt: json['prompt'] as String? ?? '',
+      style: json['style'] as String? ?? '',
       targetParts: json['targetParts'] as String?,
       resolution: json['resolution'] as String? ?? '1024x1024',
+      requestMode: json['requestMode'] as String? ?? 'ImageToImageEdit',
       status: json['status'] as String? ?? 'Pending',
-      openAiModel: json['openAiModel'] as String? ?? 'dall-e-3',
+      openAiModel: json['openAiModel'] as String? ?? 'gpt-image-2.5-sunburst',
       errorCode: json['errorCode'] as String?,
       errorMessage: json['errorMessage'] as String?,
       creditsCost: json['creditsCost'] as int? ?? 1,
-      createdAtUtc: DateTime.parse(json['createdAtUtc'] as String),
+      createdAtUtc: DateTime.tryParse(json['createdAtUtc'] as String? ?? '') ?? DateTime.now(),
       completedAtUtc: json['completedAtUtc'] != null
-          ? DateTime.parse(json['completedAtUtc'] as String)
+          ? DateTime.tryParse(json['completedAtUtc'] as String)
           : null,
       generatedImageIds: (json['generatedImageIds'] as List<dynamic>?)
               ?.map((e) => e.toString())
@@ -57,4 +60,8 @@ class GenerationRequest {
           [],
     );
   }
+
+  bool get isCompleted => status.toLowerCase() == 'completed';
+  bool get isFailed => status.toLowerCase() == 'failed';
+  bool get isProcessing => status.toLowerCase() == 'processing' || status.toLowerCase() == 'pending';
 }

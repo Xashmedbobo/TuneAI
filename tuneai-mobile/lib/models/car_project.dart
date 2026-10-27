@@ -9,6 +9,7 @@ class CarProject {
   final String? originalImageContentType;
   final int? originalImageSizeBytes;
   final String? notes;
+  final bool isArchived;
   final DateTime createdAtUtc;
   final DateTime updatedAtUtc;
 
@@ -23,6 +24,7 @@ class CarProject {
     this.originalImageContentType,
     this.originalImageSizeBytes,
     this.notes,
+    this.isArchived = false,
     required this.createdAtUtc,
     required this.updatedAtUtc,
   });
@@ -30,17 +32,18 @@ class CarProject {
   factory CarProject.fromJson(Map<String, dynamic> json) {
     return CarProject(
       id: json['id'] as String,
-      userId: json['userId'] as String,
-      title: json['title'] as String,
-      make: json['make'] as String,
-      model: json['model'] as String,
+      userId: json['userId'] as String? ?? '',
+      title: json['title'] as String? ?? 'Untitled Project',
+      make: json['make'] as String? ?? '',
+      model: json['model'] as String? ?? '',
       year: json['year'] as int?,
       hasOriginalImage: json['hasOriginalImage'] as bool? ?? false,
       originalImageContentType: json['originalImageContentType'] as String?,
       originalImageSizeBytes: json['originalImageSizeBytes'] as int?,
       notes: json['notes'] as String?,
-      createdAtUtc: DateTime.parse(json['createdAtUtc'] as String),
-      updatedAtUtc: DateTime.parse(json['updatedAtUtc'] as String),
+      isArchived: json['isArchived'] as bool? ?? false,
+      createdAtUtc: DateTime.tryParse(json['createdAtUtc'] as String? ?? '') ?? DateTime.now(),
+      updatedAtUtc: DateTime.tryParse(json['updatedAtUtc'] as String? ?? '') ?? DateTime.now(),
     );
   }
 
@@ -53,6 +56,9 @@ class CarProject {
       'model': model,
       'year': year,
       'notes': notes,
+      'isArchived': isArchived,
     };
   }
+
+  String get displayName => '${year != null ? '$year ' : ''}$make $model'.trim();
 }

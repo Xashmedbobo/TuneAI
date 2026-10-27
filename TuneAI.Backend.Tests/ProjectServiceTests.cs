@@ -1,0 +1,96 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using TuneAI.Backend.Data;
+using TuneAI.Backend.Data.Entities;
+using TuneAI.Backend.DTOs;
+using TuneAI.Backend.Services.Implementations;
+
+namespace TuneAI.Backend.Tests;
+
+public class ProjectServiceTests
+{
+    private TuneAIDbContext CreateDbContext()
+    {
+        var options = new DbContextOptionsBuilder<TuneAIDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        return new TuneAIDbContext(options);
+    }
+
+    [Fact]
+    public async Task GetUserProjects_OnlyReturnsProjectsOwnedByUser()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+
+        var userA = Guid.NewGuid();
+        var userB = Guid.NewGuid();
+
+        await service.CreateProjectAsync(userA, new CreateCarProjectDto("Car A1", "Nissan", "GT-R", 2020, null));
+        await service.CreateProjectAsync(userA, new CreateCarProjectDto("Car A2", "Toyota", "Supra", 2021, null));
+        await service.CreateProjectAsync(userB, new CreateCarProjectDto("Car B1", "BMW", "M3", 2022, null));
+
+        // Act
+        var resultUserA = await service.GetUserProjectsAsync(userA);
+        var resultUserB = await service.GetUserProjectsAsync(userB);
+
+        // Assert
+        Assert.Equal(2, resultUserA.TotalCount);
+        Assert.All(resultUserA.Items, p => Assert.Equal(userA, p.UserId));
+
+        Assert.Equal(1, resultUserB.TotalCount);
+        Assert.All(resultUserB.Items, p => Assert.Equal(userB, p.UserId));
+    }
+
+    [Fact]
+    public async Task GetProjectById_WhenUserDoesNotOwnProject_ThrowsKeyNotFoundException()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+
+        var ownerId = Guid.NewGuid();
+        var strangerId = Guid.NewGuid();
+
+        var project = await service.CreateProjectAsync(ownerId, new CreateCarProjectDto("Owner Car", "Audi", "RS6", 2023, null));
+
+        // Act & Assert (stranger trying to access owner's car project)
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            service.GetProjectByIdAsync(project.Id, strangerId));
+    }
+
+    [Fact]
+    public async Task SaveOriginalImage_WithOversizedBytes_ThrowsArgumentException()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+
+        var userId = Guid.NewGuid();
+        var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
+
+        // 31MB array (> 30MB limit)
+        var oversizedBytes = new byte[31 * 1024 * 1024];
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.SaveOriginalImageAsync(project.Id, userId, oversizedBytes, "image/jpeg"));
+    }
+
+    [Fact]
+    public async Task SaveOriginalImage_WithInvalidContentType_ThrowsArgumentException()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+
+        var userId = Guid.NewGuid();
+        var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
+        var validBytes = new byte[] { 1, 2, 3, 4 };
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.SaveOriginalImageAsync(project.Id, userId, validBytes, "application/pdf"));
+    }
+}

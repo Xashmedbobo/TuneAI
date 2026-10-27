@@ -1,145 +1,126 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using TuneAI.Backend.Data;
-using TuneAI.Backend.Data.Entities;
 using TuneAI.Backend.DTOs;
+using TuneAI.Backend.Services.Interfaces;
 
 namespace TuneAI.Backend.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
 public class CarProjectsController : ControllerBase
 {
-    private readonly TuneAIDbContext _dbContext;
+    private readonly IProjectService _projectService;
     private readonly ILogger<CarProjectsController> _logger;
 
-    public CarProjectsController(TuneAIDbContext dbContext, ILogger<CarProjectsController> logger)
+    public CarProjectsController(IProjectService projectService, ILogger<CarProjectsController> logger)
     {
-        _dbContext = dbContext;
+        _projectService = projectService;
         _logger = logger;
     }
 
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<CarProjectDto>>> GetProjects([FromQuery] Guid? userId, CancellationToken ct)
+    public async Task<ActionResult<PagedResultDto<CarProjectDto>>> GetProjects(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] bool includeArchived = false,
+        CancellationToken ct = default)
     {
-        var query = _dbContext.CarProjects.AsNoTracking();
-
-        if (userId.HasValue)
-        {
-            query = query.Where(p => p.UserId == userId.Value);
-        }
-
-        var projects = await query
-            .OrderByDescending(p => p.UpdatedAtUtc)
-            .Select(p => new CarProjectDto(
-                p.Id,
-                p.UserId,
-                p.Title,
-                p.Make,
-                p.Model,
-                p.Year,
-                p.OriginalImageData != null,
-                p.OriginalImageContentType,
-                p.OriginalImageSizeBytes,
-                p.Notes,
-                p.CreatedAtUtc,
-                p.UpdatedAtUtc
-            ))
-            .ToListAsync(ct);
-
-        return Ok(projects);
+        var userId = GetCurrentUserId();
+        var result = await _projectService.GetUserProjectsAsync(userId, page, pageSize, includeArchived, ct);
+        return Ok(result);
     }
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<CarProjectDto>> GetProjectById(Guid id, CancellationToken ct)
     {
-        var project = await _dbContext.CarProjects
-            .AsNoTracking()
-            .Where(p => p.Id == id)
-            .Select(p => new CarProjectDto(
-                p.Id,
-                p.UserId,
-                p.Title,
-                p.Make,
-                p.Model,
-                p.Year,
-                p.OriginalImageData != null,
-                p.OriginalImageContentType,
-                p.OriginalImageSizeBytes,
-                p.Notes,
-                p.CreatedAtUtc,
-                p.UpdatedAtUtc
-            ))
-            .FirstOrDefaultAsync(ct);
-
-        if (project == null)
+        var userId = GetCurrentUserId();
+        try
         {
-            return NotFound(new { message = $"Project with ID '{id}' was not found." });
+            var project = await _projectService.GetProjectByIdAsync(id, userId, ct);
+            return Ok(project);
         }
-
-        return Ok(project);
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
     }
 
     [HttpGet("{id:guid}/image")]
-    public async Task<IActionResult> GetProjectImage(Guid id, CancellationToken ct)
+    [AllowAnonymous] // Allows image viewing via direct URI or auth token query
+    public async Task<IActionResult> GetProjectImage(Guid id, [FromQuery] Guid? userId, CancellationToken ct)
     {
-        var project = await _dbContext.CarProjects
-            .AsNoTracking()
-            .Where(p => p.Id == id)
-            .Select(p => new { p.OriginalImageData, p.OriginalImageContentType })
-            .FirstOrDefaultAsync(ct);
-
-        if (project == null || project.OriginalImageData == null)
+        // Try getting userId from claim or from query parameter
+        Guid targetUserId;
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!string.IsNullOrEmpty(claim) && Guid.TryParse(claim, out var cid))
         {
-            return NotFound(new { message = "Image not found for this project." });
+            targetUserId = cid;
+        }
+        else if (userId.HasValue)
+        {
+            targetUserId = userId.Value;
+        }
+        else
+        {
+            return Unauthorized(new { message = "Authentication or userId query parameter is required to access vehicle image." });
         }
 
-        var contentType = string.IsNullOrWhiteSpace(project.OriginalImageContentType)
-            ? "image/jpeg"
-            : project.OriginalImageContentType;
+        try
+        {
+            var (bytes, contentType) = await _projectService.GetOriginalImageAsync(id, targetUserId, ct);
+            if (bytes == null) return NotFound(new { message = "Image not found." });
 
-        return File(project.OriginalImageData, contentType);
+            Response.Headers.Append("Cache-Control", "public, max-age=86400"); // Cache image 24 hours
+            return File(bytes, contentType);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
     }
 
     [HttpPost]
     public async Task<ActionResult<CarProjectDto>> CreateProject([FromBody] CreateCarProjectDto dto, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrWhiteSpace(dto.Make) || string.IsNullOrWhiteSpace(dto.Model))
+        var userId = GetCurrentUserId();
+        try
         {
-            return BadRequest(new { message = "Title, Make, and Model are required fields." });
+            var created = await _projectService.CreateProjectAsync(userId, dto, ct);
+            return CreatedAtAction(nameof(GetProjectById), new { id = created.Id }, created);
         }
-
-        var project = new CarProject
+        catch (ArgumentException ex)
         {
-            UserId = dto.UserId,
-            Title = dto.Title,
-            Make = dto.Make,
-            Model = dto.Model,
-            Year = dto.Year,
-            Notes = dto.Notes,
-            CreatedAtUtc = DateTime.UtcNow,
-            UpdatedAtUtc = DateTime.UtcNow
-        };
+            return BadRequest(new { message = ex.Message });
+        }
+    }
 
-        _dbContext.CarProjects.Add(project);
-        await _dbContext.SaveChangesAsync(ct);
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<CarProjectDto>> UpdateProject(Guid id, [FromBody] UpdateCarProjectDto dto, CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        try
+        {
+            var updated = await _projectService.UpdateProjectAsync(id, userId, dto, ct);
+            return Ok(updated);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
 
-        var resultDto = new CarProjectDto(
-            project.Id,
-            project.UserId,
-            project.Title,
-            project.Make,
-            project.Model,
-            project.Year,
-            false,
-            null,
-            null,
-            project.Notes,
-            project.CreatedAtUtc,
-            project.UpdatedAtUtc
-        );
-
-        return CreatedAtAction(nameof(GetProjectById), new { id = project.Id }, resultDto);
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> DeleteProject(Guid id, CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        var deleted = await _projectService.DeleteProjectAsync(id, userId, ct);
+        if (!deleted)
+        {
+            return NotFound(new { message = $"Project '{id}' not found or access denied." });
+        }
+        return NoContent();
     }
 
     [HttpPost("{id:guid}/image")]
@@ -151,31 +132,40 @@ public class CarProjectsController : ControllerBase
             return BadRequest(new { message = "A valid image file is required." });
         }
 
-        var project = await _dbContext.CarProjects.FirstOrDefaultAsync(p => p.Id == id, ct);
-        if (project == null)
-        {
-            return NotFound(new { message = $"Project with ID '{id}' was not found." });
-        }
+        var userId = GetCurrentUserId();
 
         using var memoryStream = new MemoryStream();
         await file.CopyToAsync(memoryStream, ct);
         var bytes = memoryStream.ToArray();
 
-        project.OriginalImageData = bytes;
-        project.OriginalImageContentType = file.ContentType;
-        project.OriginalImageSizeBytes = file.Length;
-        project.UpdatedAtUtc = DateTime.UtcNow;
-
-        await _dbContext.SaveChangesAsync(ct);
-
-        _logger.LogInformation("Saved original vehicle image for Project {ProjectId} ({SizeBytes} bytes) into SQL Server", id, file.Length);
-
-        return Ok(new
+        try
         {
-            message = "Vehicle image uploaded and stored in database successfully.",
-            projectId = id,
-            sizeBytes = file.Length,
-            contentType = file.ContentType
-        });
+            await _projectService.SaveOriginalImageAsync(id, userId, bytes, file.ContentType, ct);
+            return Ok(new
+            {
+                message = "Vehicle photo uploaded and saved into SQL Server successfully.",
+                projectId = id,
+                sizeBytes = file.Length,
+                contentType = file.ContentType
+            });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    private Guid GetCurrentUserId()
+    {
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(claim) || !Guid.TryParse(claim, out var userId))
+        {
+            throw new UnauthorizedAccessException("Authentication required.");
+        }
+        return userId;
     }
 }

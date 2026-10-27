@@ -2,14 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tuneai_mobile/main.dart';
 
 void main() {
-  testWidgets('TuneAI app loads and displays home screen smoke test', (WidgetTester tester) async {
+  testWidgets('TuneAI app loads and displays splash branding', (WidgetTester tester) async {
     await tester.pumpWidget(const TuneAIApp());
 
-    // Verify TuneAI title is rendered
+    // Verify TuneAI branding title is displayed
     expect(find.text('TuneAI'), findsOneWidget);
+    expect(find.text('AI-Powered Car Tuning Studio'), findsOneWidget);
 
-    // Verify key action button exists
-    expect(find.text('START NEW PROJECT'), findsOneWidget);
-    expect(find.text('Active Car Projects'), findsOneWidget);
+    // Advance time past the splash delay timer so the delayed future completes
+    await tester.pump(const Duration(milliseconds: 1500));
+    // Pump another frame to process microtasks and navigation
+    await tester.pump(const Duration(milliseconds: 500));
   });
 }

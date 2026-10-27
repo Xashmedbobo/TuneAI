@@ -1,7 +1,6 @@
 namespace TuneAI.Backend.DTOs;
 
-public record CreateGenerationRequestDto(
-    Guid UserId,
+public record CreateTuningRequestDto(
     Guid CarProjectId,
     string Prompt,
     string Style,
@@ -9,7 +8,7 @@ public record CreateGenerationRequestDto(
     string? Resolution
 );
 
-public record GenerationRequestDto(
+public record TuningRequestDto(
     Guid Id,
     Guid CarProjectId,
     Guid UserId,
@@ -17,6 +16,7 @@ public record GenerationRequestDto(
     string Style,
     string? TargetParts,
     string Resolution,
+    string RequestMode,
     string Status,
     string OpenAiModel,
     string? ErrorCode,
@@ -24,7 +24,7 @@ public record GenerationRequestDto(
     int CreditsCost,
     DateTime CreatedAtUtc,
     DateTime? CompletedAtUtc,
-    List<Guid>? GeneratedImageIds
+    List<Guid> GeneratedImageIds
 );
 
 public record GeneratedImageMetadataDto(
@@ -38,4 +38,12 @@ public record GeneratedImageMetadataDto(
     string? RevisedPrompt,
     bool IsFavorite,
     DateTime CreatedAtUtc
+);
+
+public record TuningStyleOptionDto(
+    string Id,
+    string Name,
+    string Description,
+    string Category,
+    string PromptEnhancement
 );

@@ -9,8 +9,9 @@ public class GenerationRequest
     public string Style { get; set; } = string.Empty;
     public string? TargetParts { get; set; }
     public string Resolution { get; set; } = "1024x1024";
+    public string RequestMode { get; set; } = "ImageToImageEdit"; // "ImageToImageEdit", "TextToImagePrompt"
     public string Status { get; set; } = "Pending"; // Pending, Processing, Completed, Failed, Cancelled
-    public string OpenAiModel { get; set; } = "dall-e-3";
+    public string OpenAiModel { get; set; } = "gpt-image-2.5-sunburst";
     public string? OpenAiRequestId { get; set; }
     public string? ErrorCode { get; set; }
     public string? ErrorMessage { get; set; }

@@ -24,6 +24,57 @@ public class OpenAIService : IOpenAIService
         _logger = logger;
     }
 
+    /// <summary>
+    /// Executes image-to-image editing using OpenAI Images Edits API (/v1/images/edits).
+    /// Sends multipart/form-data containing source vehicle image and tuning instructions.
+    /// </summary>
+    public async Task<OpenAIGenerationResult> EditImageAsync(
+        OpenAIImageEditRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(_options.ApiKey))
+        {
+            _logger.LogError("OpenAI API key is missing or not configured.");
+            return new OpenAIGenerationResult(
+                IsSuccess: false,
+                ErrorCode: "API_KEY_MISSING",
+                ErrorMessage: "OpenAI API key is not configured on the server. Please configure 'OpenAI:ApiKey' in server user-secrets or environment variables."
+            );
+        }
+
+        var endpoint = new Uri(new Uri(_options.BaseUrl), "images/edits");
+        var model = request.Model ?? _options.DefaultModel;
+        var size = request.Size ?? _options.DefaultSize;
+
+        using var form = new MultipartFormDataContent();
+
+        // 1. Image binary content
+        var imageContent = new ByteArrayContent(request.ImageBytes);
+        var mediaType = string.IsNullOrWhiteSpace(request.ImageContentType) ? "image/png" : request.ImageContentType;
+        imageContent.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
+        form.Add(imageContent, "image", "car_source.png");
+
+        // 2. Prompt content
+        form.Add(new StringContent(request.Prompt, Encoding.UTF8), "prompt");
+
+        // 3. Model parameter (e.g. gpt-image-2.5-sunburst)
+        form.Add(new StringContent(model, Encoding.UTF8), "model");
+
+        // 4. Size parameter
+        form.Add(new StringContent(size, Encoding.UTF8), "size");
+
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = form
+        };
+        httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
+
+        return await ExecuteAndParseResponseAsync(httpRequest, "Image-to-Image Edits", cancellationToken);
+    }
+
+    /// <summary>
+    /// Executes text-to-image concept generation (/v1/images/generations) as a fallback for projects without photos.
+    /// </summary>
     public async Task<OpenAIGenerationResult> GenerateImageAsync(
         OpenAIGenerationRequest request,
         CancellationToken cancellationToken = default)
@@ -34,20 +85,18 @@ public class OpenAIService : IOpenAIService
             return new OpenAIGenerationResult(
                 IsSuccess: false,
                 ErrorCode: "API_KEY_MISSING",
-                ErrorMessage: "OpenAI API key is not configured on the server."
+                ErrorMessage: "OpenAI API key is not configured on the server. Please configure 'OpenAI:ApiKey' in server user-secrets or environment variables."
             );
         }
 
         var endpoint = new Uri(new Uri(_options.BaseUrl), "images/generations");
-
         var payload = new
         {
             model = request.Model ?? _options.DefaultModel,
             prompt = request.Prompt,
             n = 1,
             size = request.Size ?? _options.DefaultSize,
-            quality = request.Quality ?? _options.DefaultQuality,
-            response_format = "b64_json"
+            quality = request.Quality ?? _options.DefaultQuality
         };
 
         var json = JsonSerializer.Serialize(payload);
@@ -57,16 +106,23 @@ public class OpenAIService : IOpenAIService
         };
         httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
 
+        return await ExecuteAndParseResponseAsync(httpRequest, "Text-to-Image Generation", cancellationToken);
+    }
+
+    private async Task<OpenAIGenerationResult> ExecuteAndParseResponseAsync(
+        HttpRequestMessage httpRequest,
+        string operationName,
+        CancellationToken cancellationToken)
+    {
         try
         {
-            _logger.LogInformation("Sending generation request to OpenAI Images API. Model: {Model}", payload.model);
+            _logger.LogInformation("Submitting request to OpenAI API: {OperationName}", operationName);
             using var response = await _httpClient.SendAsync(httpRequest, cancellationToken);
-
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogWarning("OpenAI Images API responded with HTTP {StatusCode}: {Response}", response.StatusCode, responseBody);
+                _logger.LogWarning("OpenAI API returned HTTP {StatusCode}: {Response}", response.StatusCode, responseBody);
 
                 string errorCode = $"HTTP_{(int)response.StatusCode}";
                 string errorMessage = "OpenAI service returned an error.";
@@ -88,7 +144,7 @@ public class OpenAIService : IOpenAIService
                 }
                 catch
                 {
-                    // If response is not JSON, fallback to generic error message
+                    // If response is not JSON, retain generic error message
                 }
 
                 return new OpenAIGenerationResult(
@@ -104,7 +160,7 @@ public class OpenAIService : IOpenAIService
             });
 
             var firstImage = apiResponse?.Data?.FirstOrDefault();
-            if (firstImage == null || string.IsNullOrEmpty(firstImage.B64Json))
+            if (firstImage == null)
             {
                 return new OpenAIGenerationResult(
                     IsSuccess: false,
@@ -113,7 +169,40 @@ public class OpenAIService : IOpenAIService
                 );
             }
 
-            byte[] imageBytes = Convert.FromBase64String(firstImage.B64Json);
+            byte[]? imageBytes = null;
+
+            // Scenario A: Base64 JSON returned
+            if (!string.IsNullOrEmpty(firstImage.B64Json))
+            {
+                imageBytes = Convert.FromBase64String(firstImage.B64Json);
+            }
+            // Scenario B: Temporary URL returned -> download into byte array immediately
+            else if (!string.IsNullOrEmpty(firstImage.Url))
+            {
+                _logger.LogInformation("Downloading generated image bytes from temporary OpenAI URL: {Url}", firstImage.Url);
+                using var imageDownloadResponse = await _httpClient.GetAsync(firstImage.Url, cancellationToken);
+                if (imageDownloadResponse.IsSuccessStatusCode)
+                {
+                    imageBytes = await imageDownloadResponse.Content.ReadAsByteArrayAsync(cancellationToken);
+                }
+                else
+                {
+                    return new OpenAIGenerationResult(
+                        IsSuccess: false,
+                        ErrorCode: "IMAGE_DOWNLOAD_FAILED",
+                        ErrorMessage: "Failed to download generated image payload from temporary storage URL."
+                    );
+                }
+            }
+
+            if (imageBytes == null || imageBytes.Length == 0)
+            {
+                return new OpenAIGenerationResult(
+                    IsSuccess: false,
+                    ErrorCode: "EMPTY_IMAGE_BYTES",
+                    ErrorMessage: "Could not extract valid image bytes from OpenAI API response."
+                );
+            }
 
             return new OpenAIGenerationResult(
                 IsSuccess: true,
@@ -145,7 +234,7 @@ public class OpenAIService : IOpenAIService
             return new OpenAIGenerationResult(
                 IsSuccess: false,
                 ErrorCode: "NETWORK_ERROR",
-                ErrorMessage: "Failed to communicate with OpenAI API due to a network error."
+                ErrorMessage: "Failed to communicate with OpenAI API due to network connectivity issues."
             );
         }
         catch (Exception ex)
@@ -172,6 +261,9 @@ public class OpenAIService : IOpenAIService
     {
         [JsonPropertyName("b64_json")]
         public string? B64Json { get; set; }
+
+        [JsonPropertyName("url")]
+        public string? Url { get; set; }
 
         [JsonPropertyName("revised_prompt")]
         public string? RevisedPrompt { get; set; }

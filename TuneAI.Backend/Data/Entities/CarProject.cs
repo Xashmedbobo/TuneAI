@@ -12,6 +12,7 @@ public class CarProject
     public string? OriginalImageContentType { get; set; }
     public long? OriginalImageSizeBytes { get; set; }
     public string? Notes { get; set; }
+    public bool IsArchived { get; set; } = false;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 

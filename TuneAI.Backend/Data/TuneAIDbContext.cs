@@ -14,6 +14,9 @@ public class TuneAIDbContext : DbContext
     public DbSet<GenerationRequest> GenerationRequests => Set<GenerationRequest>();
     public DbSet<GeneratedImage> GeneratedImages => Set<GeneratedImage>();
     public DbSet<CreditTransaction> CreditTransactions => Set<CreditTransaction>();
+    public DbSet<Purchase> Purchases => Set<Purchase>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,9 +30,11 @@ public class TuneAIDbContext : DbContext
             entity.Property(e => e.Email).HasMaxLength(256).IsRequired();
             entity.HasIndex(e => e.Email).IsUnique();
             entity.Property(e => e.DisplayName).HasMaxLength(100).IsRequired();
-            entity.Property(e => e.PasswordHash).HasMaxLength(256);
-            entity.Property(e => e.AvailableCredits).HasDefaultValue(0);
+            entity.Property(e => e.PasswordHash).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.Role).HasMaxLength(50).HasDefaultValue("User").IsRequired();
+            entity.Property(e => e.AvailableCredits).HasDefaultValue(10);
             entity.Property(e => e.IsActive).HasDefaultValue(true);
+            entity.Property(e => e.RefreshToken).HasMaxLength(256);
             entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
             entity.Property(e => e.UpdatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
         });
@@ -44,6 +49,7 @@ public class TuneAIDbContext : DbContext
             entity.Property(e => e.Model).HasMaxLength(100).IsRequired();
             entity.Property(e => e.OriginalImageContentType).HasMaxLength(100);
             entity.Property(e => e.OriginalImageData).HasColumnType("varbinary(max)");
+            entity.Property(e => e.IsArchived).HasDefaultValue(false);
             entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
             entity.Property(e => e.UpdatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
 
@@ -64,8 +70,9 @@ public class TuneAIDbContext : DbContext
             entity.Property(e => e.Style).HasMaxLength(100).IsRequired();
             entity.Property(e => e.TargetParts).HasMaxLength(500);
             entity.Property(e => e.Resolution).HasMaxLength(20).HasDefaultValue("1024x1024");
+            entity.Property(e => e.RequestMode).HasMaxLength(50).HasDefaultValue("ImageToImageEdit");
             entity.Property(e => e.Status).HasMaxLength(50).HasDefaultValue("Pending");
-            entity.Property(e => e.OpenAiModel).HasMaxLength(50).HasDefaultValue("dall-e-3");
+            entity.Property(e => e.OpenAiModel).HasMaxLength(50).HasDefaultValue("gpt-image-2.5-sunburst");
             entity.Property(e => e.OpenAiRequestId).HasMaxLength(100);
             entity.Property(e => e.ErrorCode).HasMaxLength(100);
             entity.Property(e => e.CreditsCost).HasDefaultValue(1);
@@ -130,7 +137,68 @@ public class TuneAIDbContext : DbContext
                   .HasForeignKey(e => e.GenerationRequestId)
                   .OnDelete(DeleteBehavior.SetNull);
 
+            entity.HasOne(e => e.Purchase)
+                  .WithMany()
+                  .HasForeignKey(e => e.PurchaseId)
+                  .OnDelete(DeleteBehavior.SetNull);
+
             entity.HasIndex(e => new { e.UserId, e.CreatedAtUtc });
+        });
+
+        // Purchases
+        modelBuilder.Entity<Purchase>(entity =>
+        {
+            entity.ToTable("Purchases");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.PackageId).HasMaxLength(50).IsRequired();
+            entity.Property(e => e.Currency).HasMaxLength(10).HasDefaultValue("USD");
+            entity.Property(e => e.PaymentProvider).HasMaxLength(50).HasDefaultValue("Simulated");
+            entity.Property(e => e.ExternalTransactionId).HasMaxLength(200);
+            entity.Property(e => e.Status).HasMaxLength(50).HasDefaultValue("Completed");
+            entity.Property(e => e.IdempotencyKey).HasMaxLength(100).IsRequired();
+            entity.HasIndex(e => e.IdempotencyKey).IsUnique();
+            entity.Property(e => e.PricePaid).HasColumnType("decimal(18,2)");
+            entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
+
+            entity.HasOne(e => e.User)
+                  .WithMany(u => u.Purchases)
+                  .HasForeignKey(e => e.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => new { e.UserId, e.CreatedAtUtc });
+        });
+
+        // Notifications
+        modelBuilder.Entity<Notification>(entity =>
+        {
+            entity.ToTable("Notifications");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Title).HasMaxLength(200).IsRequired();
+            entity.Property(e => e.Message).HasMaxLength(1000).IsRequired();
+            entity.Property(e => e.Type).HasMaxLength(50).HasDefaultValue("SystemNotice");
+            entity.Property(e => e.IsRead).HasDefaultValue(false);
+            entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
+
+            entity.HasOne(e => e.User)
+                  .WithMany(u => u.Notifications)
+                  .HasForeignKey(e => e.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => new { e.UserId, e.IsRead, e.CreatedAtUtc });
+        });
+
+        // AuditLogs
+        modelBuilder.Entity<AuditLog>(entity =>
+        {
+            entity.ToTable("AuditLogs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Action).HasMaxLength(100).IsRequired();
+            entity.Property(e => e.EntityName).HasMaxLength(100).IsRequired();
+            entity.Property(e => e.EntityId).HasMaxLength(100);
+            entity.Property(e => e.IpAddress).HasMaxLength(50);
+            entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
+
+            entity.HasIndex(e => e.CreatedAtUtc);
         });
     }
 }
