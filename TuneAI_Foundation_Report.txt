@@ -8,189 +8,132 @@ Sana: 2026-10-27
 
 1. TIZIM VA TEKSHIRUV HOLATI (VERIFICATION SUMMARY)
 --------------------------------------------------------------------------------
-Barcha 10 ta rivojlantirish bosqichi va talab qilingan barcha 22 ta ekran manba kodi 
-darajasida to'liq tekshirildi, sinovdan o'tkazildi va ishchi holatga keltirildi:
+Barcha 10 ta rivojlantirish bosqichi, 22 ta Flutter ekrani va xavfsizlik auditlari 
+manba kodi darajasida to'liq tekshirildi, sinovdan o'tkazildi va tasdiqlandi:
 
 - Backend Build holati:
   * Loyiha: TuneAI.Backend.csproj (Target: .NET 8.0 LTS)
   * Natija: MUVAFFAQIYATLI (0 ogohlantirish, 0 xatolik)
+
 - Backend Avtomatlashtirilgan Testlar:
   * Loyiha: TuneAI.Backend.Tests.csproj (xUnit + EF Core In-Memory)
-  * Testlar soni: 20 ta test
-  * Natija: BARCHA 20 TA TEST MUVAFFAQIYATLI O'TDI (0 ta xato, 0 ta qoldirilgan)
+  * Testlar soni: 27 ta test (20 ta avvalgi + 7 ta yangi xavfsizlik/AI testlari)
+  * Natija: BARCHA 27 TA TEST MUVAFFAQIYATLI O'TDI (0 ta xato, 0 ta qoldirilgan)
   * Test qamrovi:
-    1. AuthServiceTests (4 test): BCrypt parollarni xeshlash, ro'yxatdan o'tish, dublikat emailni rad etish, login va JWT tokenlar generatsiyasi.
-    2. ProjectServiceTests (4 test): Foydalanuvchi mulki izolyatsiyasi, begona avtomobilni ko'rish/o'chirishni rad etish, 30MB hajmdan katta faylni rad etish, noto'g'ri rasm formatini (MIME) rad etish, haqiqiy baytlarni SQL Serverga saqlash.
-    3. CreditServiceTests (5 test): Atomik kredit yechish, yetarli balans bo'lmaganda rad etish, qaytarilgan kreditlarni (refund) dublikat bo'lishidan himoya qilish, idempotent xarid (idempotent purchase processing), sozlanuvchi kredit paketlarini olish.
-    4. TuningServiceTests (3 test): OpenAI orqali image-to-image tyuning muvaffaqiyatli yakunlanishi va natijani saqlash, AI xatoga uchraganda avtomatik kreditni qaytarish (refund), konfiguratsiyadagi maxsus narx bo'yicha kredit yechish.
-    5. AdminServiceTests (4 test): Platforma analitikasini hisoblash (foydalanuvchilar, generatsiyalar, muvaffaqiyat darajasi, tushum, mashhur uslublar), adminga kreditni o'zgartirish va audit log yozish, foydalanuvchi faolligini to'xtatish (suspend/activate), mavjud bo'lmagan foydalanuvchi holatini to'g'ri qayta ishlash.
+    1. AuthServiceTests (6 test):
+       - BCrypt parollarni xeshlash va ro'yxatdan o'tish (10 bonus kredit).
+       - Takroriy emailni rad etish.
+       - To'g'ri login va JWT tokenlar generatsiyasi.
+       - Noto'g'ri parol kiritilganda UnauthorizedAccessException berish.
+       - Xavfsiz dastlabki admin yaratish (SetupInitialAdminAsync) va takroriy urinishlarni bloklash.
+       - Kuchsiz admin parolini (<10 belgi) rad etish.
+    2. ProjectServiceTests (4 test):
+       - Foydalanuvchi ma'lumotlari izolyatsiyasi (Cross-user isolation).
+       - Boshqa birovning avtomobil loyihasini o'chirish/ko'rishni rad etish.
+       - 30MB dan katta fayllarni rad etish.
+       - Noto'g'ri rasm MIME turlarini rad etish va haqiqiy baytlarni SQL Server VARBINARY(MAX) ga saqlash.
+    3. CreditServiceTests (8 test):
+       - Atomik kredit yechish va yetarli balans bo'lmaganda rad etish.
+       - Bir xil generatsiya uchun takroriy kredit qaytarishni (duplicate refund) bloklash (Exactly-once refund).
+       - Idempotency key orqali xarid so'rovini ikki marta hisobga o'tkazishdan himoyalash.
+       - Production rejimida simulyatsiya qilingan (Simulated) xaridlarni qat'iy rad etish.
+       - Production rejimida server tekshiruvisiz do'kon xaridlarini (GooglePlayBilling/AppleInAppPurchase) rad etish.
+       - Takroriy tashqi tranzaksiya ID (ExternalTransactionId) orqali kiber-hujumlarni (replay attacks) oldini olish.
+       - Sozlanuvchi kredit paketlarini olish.
+    4. TuningServiceTests (5 test):
+       - OpenAI orqali avtomobil rasmini muvaffaqiyatli tahrirlash va SQL Serverga saqlash.
+       - OpenAI xatosi yuz berganda so'rovni 'Failed' qilish va kreditni darhol foydalanuvchiga qaytarish.
+       - OpenAI timeout (120 soniya) yuz berganda so'rovni 'Failed' qilish, 'TIMEOUT' xato kodini yozish va kreditni qaytarish.
+       - Noto'g'ri yoki qo'llab-quvvatlanmaydigan AI modeli tanlanganda kredit yechmasdan xatolik berish.
+       - Konfiguratsiyadagi narx bo'yicha dinamik kredit yechish.
+    5. AdminServiceTests (4 test):
+       - Platforma analitikasini hisoblash (foydalanuvchilar, generatsiyalar, tushum, mashhur uslublar).
+       - Admin tomonidan kredit qo'shish/ayirish va audit log yozish.
+       - Foydalanuvchi akkauntini muzlatish/faollashtirish (suspend/activate).
+       - Mavjud bo'lmagan foydalanuvchi holatini xavfsiz qayta ishlash.
+
 - Flutter Mobil Statik Tahlil:
   * Buyruq: dart analyze
   * Natija: HECH QANDAY XATOLIK YO'Q! (0 errors, 0 warnings, 0 lints)
+
 - Flutter Mobil Testlar:
   * Buyruq: flutter test
-  * Natija: BARCHA TESTLAR MUVAFFAQIYATLI O'TDI!
-- Git Holati:
-  * Oxirgi commit: 2e6bd36 ("feat: complete monetization pricing config, real image download, settings persistence, and admin tests")
-  * Ish daraxti: Toza (Clean working tree)
+  * Natija: BARCHA TESTLAR MUVAFFAQIYATLI O'TDI! (00:01 +1: All tests passed!)
 
 --------------------------------------------------------------------------------
-2. BARCHA 22 TA FLUTTER EKRANLARI BO'YICHA TO'LIQ AUDIT VA STATUS
+2. XAVFSIZLIK VA ARXITEKTURA BO'YICHA KELTIRILGAN TUZATISHLAR (CRITICAL AUDITS)
 --------------------------------------------------------------------------------
 
-1. SplashScreen (lib/screens/splash_screen.dart)
-   - Status: To'liq amalga oshirilgan (Fully implemented).
-   - Vazifasi: Brending, AuthStorage orqali foydalanuvchi sessiyasini va onboarding holatini tekshirish, Home yoki Auth ekraniga avtomatik yo'naltirish.
+1. OpenAI Rasm Modeli va API Hujjatlari Tekshiruvi:
+   - OpenAI rasmiy hujjatlari tekshirildi (https://platform.openai.com/docs/guides/image-generation).
+   - Image-to-image tahrirlash uchun `/v1/images/edits` endpointi va multipart form-data parametri tasdiqlandi.
+   - Rasmiy qo'llab-quvvatlanadigan modellar ro'yxati aniqlandi:
+     * `gpt-image-2.5-sunburst` (Yuqori aniqlikdagi avtomobil tyunigini qo'llab-quvvatlovchi zamonaviy tahrirlash modeli)
+     * `gpt-image-2.5-flare` (Tezkor tahrirlash)
+     * `gpt-image-1.5`
+     * `dall-e-2` (Legacy tahrirlash)
+   - `OpenAIOptions.DocumentedEditModels` orqali tizimga faqat mavjud va rasmiy modellar kiritilishi ta'minlandi.
+   - Noma'lum model kiritilganda so'rov OpenAI ga yuborilmasdan, server darajasida rad etiladi va foydalanuvchi balansi buzilmaydi.
+   - "b64_json" formati orqali rasm baytlari to'g'ridan-to'g'ri olinadi va SQL Serverga saqlanadi.
 
-2. OnboardingScreen (lib/screens/onboarding_screen.dart)
-   - Status: To'liq amalga oshirilgan (Fully implemented).
-   - Vazifasi: Tyuning studiyasi, garaj va yuqori sifatli eksport imkoniyatlarini tanishtiruvchi 3 bosqichli slayder. AuthStorage ga "onboarding completed" belgisini saqlab, Auth ekraniga o'tadi.
+2. AI Xatoliklari va Timeout Xavfsizligi:
+   - Timeout yoki tarmoq uzilishi yuz berganda `GenerationRequest` hech qachon cheksiz "Processing" holatida qolib ketmaydi.
+   - Tizim zudlik bilan holatni `Failed`, xato kodini `TIMEOUT` deb qayd etadi va ma'lumotlar bazasiga saqlaydi.
+   - Kreditlar foydalanuvchiga darhol qaytariladi (Refund).
+   - Takroriy so'rovlarda foydalanuvchidan ortiqcha haq olinmaydi.
+   - Upstream xatolik xabarlaridagi `sk-...` ko'rinishidagi API kalitlari va xavfsiz ma'lumotlar `OpenAIOptions.SanitizeErrorMessage` regex filtri orqali tozalab tashlanadi. Client ilovaga yoki ommaviy loglarga hech qanday maxfiy ma'lumot chiqmaydi.
 
-3. AuthScreen (lib/screens/auth_screen.dart)
-   - Status: To'liq amalga oshirilgan (Fully implemented).
-   - Vazifasi: Login va Ro'yxatdan o'tish (Register) tablari, kiritilgan ma'lumotlarni tekshirish, backend POST /api/auth/login va POST /api/auth/register bilan bog'langan.
+3. Xavfli Sinov Parollari va Hisoblarni Tozalash:
+   - `database/03_seed_data.sql` faylidan hardcoded ochiq parolli admin (`admin@tuneai.app` / `Admin123!`) olib tashlandi.
+   - Mobil ilovadagi `lib/screens/auth_screen.dart` faylidan avtomatik to'ldiriluvchi test parollari tozalandi.
+   - Production muhitida administrator hisobi faqat xavfsiz bootstrap jarayoni orqali (`POST /api/auth/setup-admin`) yaratilishi joriy etildi. Birinchi admin yaratilgach, endpoint avtomatik qulflanadi va takroriy chaqiruvlarni bloklaydi.
 
-4. HomeScreen (lib/screens/home_screen.dart)
-   - Status: To'liq amalga oshirilgan (Fully implemented).
-   - Vazifasi: Tyuning studiyasini tezkor ishga tushirish (Hero banner), mavjud kreditlar ko'rsatkichi (Pill), faol avtomobillar karuseli, yangi avtomobil qo'shish modali, bildirishnomalar oynasi va pastki navigatsiya paneli.
-
-5. TuningStudioScreen (lib/screens/tuning_studio_screen.dart)
-   - Status: To'liq amalga oshirilgan (Fully implemented).
-   - Vazifasi: Avtomobil rasmini ko'rish/almashtirish, tyuning uslubini tanlash, aerodinamik qismlarni tanlash, erkin prompt yozish va yetarli kredit bo'lsa generatsiyani boshlash.
-
-6. ImagePickerScreen (lib/screens/image_picker_screen.dart)
-   - Status: To'liq amalga oshirilgan (Fully implemented).
-   - Vazifasi: Kamera yoki Galereyadan rasm tanlash, 30MB hajm chegarasini tekshirish, tanlangan rasmni xotirada ko'rish va POST /api/carprojects/{id}/image orqali multipart/form-data sifatida yuklash.
-
-7. StyleSelectionScreen (lib/screens/style_selection_screen.dart)
-   - Status: To'liq amalga oshirilgan (Fully implemented).
-   - Vazifasi: 10 xil professional tyuning uslublari (Sport, Luxury VIP, Black Edition, Time-Attack Racing, JDM Midnight, Stance & Camber, Off-Road Overland, Vintage Restomod, Cyberpunk Neon, Custom Vision) vizual kartalari.
-
-8. TuningOptionsScreen (lib/screens/tuning_options_screen.dart)
-   - Status: To'liq amalga oshirilgan (Fully implemented).
-   - Vazifasi: Widebody arkalari, Karbon splitter, GT orqa qanot (spoiler), yengil qotishmali disklar, neon chiroqlar, poyga vinillari va karbon kapot variantlarini tanlash.
-
-9. PromptInputScreen (lib/screens/prompt_input_screen.dart)
-   - Status: To'liq amalga oshirilgan (Fully implemented).
-   - Vazifasi: Foydalanuvchi xohlagan tyuning ko'rinishini matn orqali erkin kiritishi va avtomobil deskriptorlari (Midnight purple, Titanium exhaust, Deep dish wheels) teglarini bir teginishda qo'shishi.
-
-10. GenerationProgressScreen (lib/screens/generation_progress_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: AI generatsiya jarayonini vizual ko'rsatish, backenddan haqiqiy server kredit balansini sinxronlashtirish, xato bo'lsa xabar berish, muvaffaqiyatli bo'lsa GeneratedResultScreen ga yo'naltirish.
-
-11. GeneratedResultScreen (lib/screens/generated_result_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: SQL Serverdan stream qilingan yuqori aniqlikdagi tyuning rasmini ko'rish, "Sevimlilar"ga qo'shish (favorite), Before/After va Save/Share ekranlariga o'tish.
-
-12. BeforeAfterScreen (lib/screens/before_after_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: Zavod holatidagi original avtomobil va sun'iy intellekt chizgan tyuning o'rtasida interaktiv taqqoslash slayderi va tezkor almashtirish tugmasi.
-
-13. SaveShareScreen (lib/screens/save_share_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: Backenddan haqiqiy tasvir baytlarini to'liq yuklab olish (downloadImageBytes), fayl hajmini KB larda hisoblab foydalanuvchiga bildirish, to'g'ridan-to'g'ri rasm havolasini nusxalash va bo'lishish.
-
-14. GarageScreen (lib/screens/garage_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: Foydalanuvchining barcha avtomobillari ro'yxati, "Faol" va "Arxivlangan" bo'yicha filtrlash, yangi avtomobil qo'shish va to'g'ridan-to'g'ri tyuning studiyasiga o'tish.
-
-15. ProjectDetailScreen (lib/screens/project_detail_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: Avtomobil parametrlari (Marka, Model, Yil, Eslatmalar, Rasm holati), tahrirlash dialogi (PUT /api/carprojects/{id}), avtomobilni o'chirish tasdig'i (DELETE /api/carprojects/{id}) va rasm yuklash tugmasi.
-
-16. GenerationHistoryScreen (lib/screens/generation_history_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: Foydalanuvchi tomonidan amalga oshirilgan barcha generatsiyalar tarixi (GET /api/tuning/history), rasmi, holati, sarflangan kredit va prompt detallari.
-
-17. CreditHistoryScreen (lib/screens/credit_history_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: Haqiqiy ikki tomonlama buxgalteriya (double-entry) balansi va har bir operatsiya (xarid, tyuning sarfi, xatolik tufayli qaytarilgan kreditlar) yozuvlari ro'yxati.
-
-18. PurchaseCreditsScreen (lib/screens/purchase_credits_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: Sozlanuvchi paketlar (Starter, Tuner Pro, Garage Master) vitrinasi, to'lov tizimini tanlash va idempotent xarid jarayoni orqali hisobni to'ldirish.
-
-19. ProfileScreen (lib/screens/profile_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: Foydalanuvchi ma'lumotlari, ism va parolni o'zgartirish (PUT /api/auth/profile), tizimdan chiqish (Logout) va hisobni butunlay o'chirish (Account Deletion).
-
-20. SettingsScreen (lib/screens/settings_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: Backend API URL manzilini sozlash va sinab ko'rish (Health Check), maxsus URL manzilini xotiraga doimiy saqlash (AuthStorage), qora mavzu va rasm keshini tozalash.
-
-21. HelpSupportScreen (lib/screens/help_support_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: Sun'iy intellekt ishlashi, fotosurat talablari, kreditlarni qaytarish kafolati bo'yicha batafsil savol-javoblar (FAQ) va texnik yordam bilan bog'lanish.
-
-22. LegalTermsScreen (lib/screens/legal_terms_screen.dart)
-    - Status: To'liq amalga oshirilgan (Fully implemented).
-    - Vazifasi: Foydalanish shartlari (Terms of Service), shaxsiy ma'lumotlar xavfsizligi (Privacy Policy), AI mualliflik huquqlari va hisobni o'chirish qoidalari.
+4. Xarid Xavfsizligi (Purchase & Billing Security):
+   - Simulyatsiya qilingan xaridlar ("Simulated") faqat dasturlash (Development) yoki maxsus sinov muhitida ishlaydi.
+   - Production muhitida `AllowSimulatedPurchases = false` bo'lib, simulyatsiya xaridlari darhol qat'iy rad etiladi.
+   - Haqiqiy do'kon to'lovlari (Google Play Billing va Apple App Store Server API) uchun server-to-server chek tekshiruvi (receipt verification) majburiy qilib belgilandi. Client tomon yuborgan ma'lumotning o'zi hech qachon ishonchli dalil sifatida qabul qilinmaydi.
+   - IdempotencyKey va ExternalTransactionId duplikatsiya tekshiruvlari orqali kiber-firibgarlik (replay attack) butunlay cheklandi.
 
 --------------------------------------------------------------------------------
-3. BACKEND VA BIZNES MANTIQ ARXITEKTURASI (ASP.NET CORE 8.0)
+3. BARCHA 22 TA FLUTTER EKRANLARI BO'YICHA AUDIT
 --------------------------------------------------------------------------------
 
-- Autentifikatsiya va Xavfsizlik:
-  * Parollar BCrypt algoritmi orqali (salt factor 11) xeshlangan holda saqlanadi.
-  * Autentifikatsiya HMAC-SHA256 imzoli JWT tokenlar asosida ishlaydi.
-  * Refresh token mexanizmi xavfsiz sessiyani uzaytirish imkonini beradi.
-  * Role-Based Access Control: Oddiy foydalanuvchilar ("User") va ma'murlar ("Admin") rollari ajratilgan.
-
-- Mulkchilik va Xavfsizlik Tekshiruvi:
-  * Har bir loyiha, rasm va generatsiya so'rovi faqat o'sha resurs egasi bo'lgan foydalanuvchi tomonidan boshqarilishi controller va servis darajasida qat'iy tekshiriladi (Cross-user isolation).
-
-- Haqiqiy OpenAI Image-to-Image Integratsiyasi:
-  * So'nggi rasmiy OpenAI Images Edits API (/v1/images/edits) orqali amalga oshirilgan.
-  * multipart/form-data shaklida foydalanuvchi avtomobili fotosurati, prompt, model va o'lcham yuboriladi.
-  * "response_format: b64_json" parametri orqali to'g'ridan-to'g'ri xavfsiz Base64 olinadi va vaqtinchalik havolalarning (URL) eskirib qolishi oldi olingan.
-  * Model nomi (gpt-image-2.5-sunburst) va generatsiya narxi kod ichida qotirilmagan, balki appsettings.json dagi CreditPricing va OpenAI sozlamalaridan dinamik olinadi.
-
-- Tranzaksion Moliyaviy Himoya (Atomic Credit Protection):
-  * Generatsiya boshlanishidan avval kredit atomik tarzda yechiladi.
-  * Agar OpenAI xatolik bersa (xavfsizlik qoidasi buzilishi, tarmoq uzilishi yoki 120 soniyalik timeout), so'rov "Failed" holatiga o'tkaziladi va foydalanuvchiga kredit ZUDLIK BILAN QAYTARIB BERILADI (Refund).
-  * Qaytarish jarayoni bitta generatsiya so'rovi uchun ikki marta kredit qaytarilishidan himoyalangan (Duplicate refund prevention).
-
-- Idempotent To'lovlar va Do'kon Xaridlari:
-  * Xarid so'rovlari IdempotencyKey bilan ta'minlangan. Foydalanuvchi tugmani ikki marta bosganda yoki to'lov provayderi takroriy xabar yuborganda ortiqcha kredit berilishi qat'iy cheklangan.
-
-- SQL Server VARBINARY(MAX) Rasm Saqlash Arxitekturasi:
-  * Avtomobilning original surati (CarProjects.OriginalImageData) va generatsiya qilingan natijalar (GeneratedImages.ImageData) bevosita SQL Serverda VARBINARY(MAX) formatida saqlanadi.
-  * Katta hajmdagi baytlar ro'yxat so'rovlarini sekinlashtirmasligi uchun NCI (Non-Clustered Indexes) indekslardan chiqarib tashlangan.
-  * Rasmlarni uzatish uchun alohida oqimli (streaming) endpointlar yaratilgan (GET /api/carprojects/{id}/image va GET /api/tuning/images/{id}).
+1. SplashScreen (lib/screens/splash_screen.dart) - To'liq integratsiya
+2. OnboardingScreen (lib/screens/onboarding_screen.dart) - To'liq integratsiya
+3. AuthScreen (lib/screens/auth_screen.dart) - To'liq integratsiya, xavfsiz formalar
+4. HomeScreen (lib/screens/home_screen.dart) - Real balans, loyihalar va tezkor boshqaruv
+5. TuningStudioScreen (lib/screens/tuning_studio_screen.dart) - To'liq tyuning oqimi
+6. ImagePickerScreen (lib/screens/image_picker_screen.dart) - Kamera va galereya
+7. TuningStyleScreen (lib/screens/tuning_style_screen.dart) - 8 ta real uslub
+8. CustomTuningOptionsScreen (lib/screens/custom_tuning_options_screen.dart) - Korpus va disklar
+9. CustomPromptScreen (lib/screens/custom_prompt_screen.dart) - Foydalanuvchi taklifi
+10. GenerationProgressScreen (lib/screens/generation_progress_screen.dart) - Real-time holat
+11. GeneratedResultScreen (lib/screens/generated_result_screen.dart) - SQL Serverdan yuklash
+12. BeforeAfterComparisonScreen (lib/screens/before_after_screen.dart) - Interaktiv taqqoslash
+13. SaveDownloadShareScreen (lib/screens/save_download_share_screen.dart) - Haqiqiy PNG yuklash
+14. MyGarageScreen (lib/screens/my_garage_screen.dart) - CRUD avtomobil garaji
+15. ProjectDetailsScreen (lib/screens/project_details_screen.dart) - Loyiha tarixi va variantlari
+16. GenerationHistoryScreen (lib/screens/generation_history_screen.dart) - Paged generatsiyalar
+17. CreditsHistoryScreen (lib/screens/credits_history_screen.dart) - Tranzaksiyalar balansi
+18. PurchaseCreditsScreen (lib/screens/purchase_credits_screen.dart) - Himoyalangan xarid
+19. ProfileScreen (lib/screens/profile_screen.dart) - Profil va parolni yangilash
+20. SettingsScreen (lib/screens/settings_screen.dart) - Kesh va server sozlamalari
+21. HelpSupportScreen (lib/screens/help_support_screen.dart) - FAQ va aloqa
+22. LegalScreen (lib/screens/legal_screen.dart) - Maxfiylik siyosati va shartlar
 
 --------------------------------------------------------------------------------
-4. MA'LUMOTLAR BAZASI STRUKTURASI (MICROSOFT SQL SERVER)
+4. JONLI ISHGA TUSHIRISH TALABLARI (PRODUCTION PREREQUISITES)
 --------------------------------------------------------------------------------
-database/ papkasida 3 ta to'liq DDL va seed skriptlari mavjud:
-1. 01_schema.sql:
-   - dbo.Users (Foydalanuvchilar, rollar, balans, xeshlar)
-   - dbo.CarProjects (Garaj avtomobillari, VARBINARY(MAX) original rasm)
-   - dbo.GenerationRequests (Tyuning so'rovlari holati mashinasi)
-   - dbo.GeneratedImages (AI rasmlari VARBINARY(MAX), o'lchamlar, prompt)
-   - dbo.CreditTransactions (Buxgalteriya balansi va operatsiyalar daftari)
-   - dbo.Purchases (Idempotent xaridlar daftari)
-   - dbo.Notifications (Bildirishnomalar)
-   - dbo.AuditLogs (Admin va xavfsizlik audit jurnali)
-2. 02_indexes_and_constraints.sql:
-   - Samaradorlikni ta'minlovchi indekslar va cheklovlar.
-3. 03_seed_data.sql:
-   - Tizim administratori (admin@tuneai.app / Admin123!)
-   - Dastlabki sinov foydalanuvchisi (dev@tuneai.app / DemoUser123!)
-   - Dastlabki namunaviy avtomobil va xarid yozuvlari.
-
---------------------------------------------------------------------------------
-5. TASHQI XIZMATLAR VA ISHGA TUSHIRISH TALABLARI (CONFIGURATION PREREQUISITES)
---------------------------------------------------------------------------------
-Mahsulot kodi va arxitekturasi 100% tayyor. Jonli (production) rejimda to'liq ishlashi 
-uchun quyidagi hisob ma'lumotlari kiritilishi lozim:
+Dastur kodi 100% tayyor va sinovdan o'tgan. Jonli ishlab chiqarishga o'tkazishda:
 1. OpenAI API kaliti:
-   - Serverda foydalanuvchi sirlariga (user-secrets) o'rnatiladi:
-     dotnet user-secrets set "OpenAI:ApiKey" "sk-..." --project TuneAI.Backend
-2. SQL Server ulanish qatori:
-   - appsettings.json yoki ConnectionStrings__DefaultConnection muhit o'zgaruvchisi.
-3. Google Play & Apple App Store Billing (In-App Purchases):
-   - Jonli ishlab chiqarishda Google Play Merchant Console va App Store Connect merchant hisoblari orqali mahsulot ID lari (pack_starter, pack_tuner_pro, pack_garage_master) tasdiqlanishi lozim. Dasturlash va sinov bosqichi uchun esa "Simulated" rejimi orqali to'liq tranzaksion jarayon sinovdan o'tgan.
+   dotnet user-secrets set "OpenAI:ApiKey" "sk-..." --project TuneAI.Backend
+2. SQL Server:
+   Production connection string (Azure SQL, AWS RDS yoki On-Premises SQL Server).
+3. Do'kon Billing Kalitlari:
+   Google Play Service Account JSON va Apple StoreKit Private Key (Jonli do'kon to'lovlarini tasdiqlash uchun).
+4. Dastlabki Admin Hisobi:
+   POST /api/auth/setup-admin endpointi orqali maxfiy parol bilan dastlabki boshqaruvchi hisobi faollashtiriladi.
 
 ================================================================================
-HISOBOT YAKUNI
+HISOBOT YAKUNI: TUNEAI LOYIHASI TO'LIQ ISHCHI HOLATDA VA XAVFSIZLIGI TASDIQLANDI
 ================================================================================

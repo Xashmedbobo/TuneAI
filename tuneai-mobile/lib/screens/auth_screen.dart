@@ -16,8 +16,8 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
   late TabController _tabController;
 
   // Login Controllers
-  final _loginEmailController = TextEditingController(text: 'dev@tuneai.app');
-  final _loginPasswordController = TextEditingController(text: 'DemoUser123!');
+  final _loginEmailController = TextEditingController();
+  final _loginPasswordController = TextEditingController();
 
   // Register Controllers
   final _regNameController = TextEditingController();

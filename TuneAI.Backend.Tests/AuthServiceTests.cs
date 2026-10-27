@@ -97,4 +97,46 @@ public class AuthServiceTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             service.LoginAsync(new LoginRequestDto("user@tuneai.app", "WrongPassword!")));
     }
+
+    [Fact]
+    public async Task SetupInitialAdmin_WhenNoAdminExists_CreatesAdmin_AndLocksSubsequentSetup()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var service = CreateAuthService(db);
+        var request = new AdminSetupRequestDto("superadmin@tuneai.app", "SuperSecurePassword2026!", "Head Administrator");
+
+        // Act 1: Initial admin setup succeeds
+        var response = await service.SetupInitialAdminAsync(request);
+
+        // Assert 1
+        Assert.NotNull(response);
+        Assert.Equal("superadmin@tuneai.app", response.User.Email);
+        Assert.Equal("Admin", response.User.Role);
+        Assert.NotEmpty(response.AccessToken);
+
+        var adminUser = await db.Users.FirstOrDefaultAsync(u => u.Email == "superadmin@tuneai.app");
+        Assert.NotNull(adminUser);
+        Assert.Equal("Admin", adminUser.Role);
+        Assert.True(BCrypt.Net.BCrypt.Verify("SuperSecurePassword2026!", adminUser.PasswordHash));
+
+        // Act 2 & Assert 2: Second attempt must fail with InvalidOperationException
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SetupInitialAdminAsync(new AdminSetupRequestDto("intruder@tuneai.app", "IntruderPassword123!", "Intruder")));
+        Assert.Contains("administrator account already exists", ex.Message);
+    }
+
+    [Fact]
+    public async Task SetupInitialAdmin_WithWeakPassword_ThrowsArgumentException()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var service = CreateAuthService(db);
+        var request = new AdminSetupRequestDto("admin@tuneai.app", "short", "Admin");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.SetupInitialAdminAsync(request));
+        Assert.Contains("at least 10 characters", ex.Message);
+    }
 }

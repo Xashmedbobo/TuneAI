@@ -10,4 +10,5 @@ public interface IAuthService
     Task<UserProfileDto> GetProfileAsync(Guid userId, CancellationToken ct = default);
     Task<UserProfileDto> UpdateProfileAsync(Guid userId, UpdateProfileRequestDto dto, CancellationToken ct = default);
     Task<bool> DeleteAccountAsync(Guid userId, CancellationToken ct = default);
+    Task<AuthResponseDto> SetupInitialAdminAsync(AdminSetupRequestDto dto, CancellationToken ct = default);
 }

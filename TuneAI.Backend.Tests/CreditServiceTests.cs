@@ -19,11 +19,13 @@ public class CreditServiceTests
         return new TuneAIDbContext(options);
     }
 
-    private CreditService CreateService(TuneAIDbContext db, CreditPricingOptions? pricing = null)
+    private CreditService CreateService(TuneAIDbContext db, CreditPricingOptions? pricing = null, string environment = "Development")
     {
+        var env = new TestHostEnvironment { EnvironmentName = environment };
         return new CreditService(
             db,
             Options.Create(pricing ?? new CreditPricingOptions()),
+            env,
             NullLogger<CreditService>.Instance);
     }
 
@@ -151,6 +153,73 @@ public class CreditServiceTests
         var updatedUser = await db.Users.FindAsync(user.Id);
         Assert.Equal(10, updatedUser!.AvailableCredits);
         Assert.Single(db.Purchases);
+    }
+
+    [Fact]
+    public async Task ProcessPurchase_WhenSimulatedInProduction_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var pricing = new CreditPricingOptions { AllowSimulatedPurchases = false };
+        var service = CreateService(db, pricing, environment: "Production");
+
+        var user = new User { Email = "produser@tuneai.app", DisplayName = "Prod User", PasswordHash = "h", AvailableCredits = 0 };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var request = new PurchaseCreditsRequestDto("pack_starter", "Simulated", "TXN-SIM-PROD", "IDEM-1");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ProcessPurchaseAsync(user.Id, request));
+
+        Assert.Contains("Simulated payment purchases are disabled in production", ex.Message);
+    }
+
+    [Fact]
+    public async Task ProcessPurchase_WithRealStoreProviderInProductionWithoutServerCredentials_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var pricing = new CreditPricingOptions { AllowSimulatedPurchases = false };
+        var service = CreateService(db, pricing, environment: "Production");
+
+        var user = new User { Email = "prodstore@tuneai.app", DisplayName = "Prod Store User", PasswordHash = "h", AvailableCredits = 0 };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var request = new PurchaseCreditsRequestDto("pack_starter", "GooglePlayBilling", "GPA.1234-5678-9012-34567", "IDEM-PLAY-1");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ProcessPurchaseAsync(user.Id, request));
+
+        Assert.Contains("Server-side receipt verification for payment provider 'GooglePlayBilling' is not configured", ex.Message);
+    }
+
+    [Fact]
+    public async Task ProcessPurchase_WithDuplicateExternalTransactionId_PreventsReplayAttack()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var service = CreateService(db, environment: "Development");
+
+        var user = new User { Email = "replay@tuneai.app", DisplayName = "Replay User", PasswordHash = "h", AvailableCredits = 0 };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var firstRequest = new PurchaseCreditsRequestDto("pack_starter", "GooglePlayBilling", "GPA.REPLAY-100", "IDEM-REQUEST-1");
+        var result1 = await service.ProcessPurchaseAsync(user.Id, firstRequest);
+        Assert.Equal(10, result1.NewBalance);
+
+        // Attempt replay with DIFFERENT idempotency key but SAME external transaction ID
+        var secondRequest = new PurchaseCreditsRequestDto("pack_starter", "GooglePlayBilling", "GPA.REPLAY-100", "IDEM-REQUEST-2");
+        var result2 = await service.ProcessPurchaseAsync(user.Id, secondRequest);
+
+        // Balance must remain 10, no duplicate purchase record added
+        Assert.Equal(10, result2.NewBalance);
+        var purchaseCount = await db.Purchases.CountAsync(p => p.ExternalTransactionId == "GPA.REPLAY-100");
+        Assert.Equal(1, purchaseCount);
     }
 
     [Fact]

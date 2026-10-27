@@ -1,38 +1,27 @@
 -- ============================================================================
--- TuneAI Seed Data Script
--- Target: Microsoft SQL Server
--- Description: Development seed records to verify queries, RBAC, and constraints.
+-- TuneAI Local Development Seed Data Script
+-- Target: Microsoft SQL Server (LocalDB / Developer Edition ONLY)
+-- 
+-- SECURITY WARNING:
+-- DO NOT EXECUTE THIS SCRIPT IN STAGING OR PRODUCTION ENVIRONMENTS.
+-- Production initialization creates ZERO pre-defined administrator credentials.
+-- System Administrators must be initialized through the secure setup bootstrap
+-- endpoint (POST /api/auth/setup-admin) with strong, unique passwords.
 -- ============================================================================
 
-DECLARE @AdminUserId UNIQUEIDENTIFIER = '11111111-1111-1111-1111-111111111111';
 DECLARE @DemoUserId UNIQUEIDENTIFIER = '22222222-2222-2222-2222-222222222222';
 DECLARE @ProjectId UNIQUEIDENTIFIER = '33333333-3333-3333-3333-333333333333';
 DECLARE @RequestId UNIQUEIDENTIFIER = '44444444-4444-4444-4444-444444444444';
 DECLARE @PurchaseId UNIQUEIDENTIFIER = '55555555-5555-5555-5555-555555555555';
 
--- 1. Insert System Administrator (password: Admin123! hashed via standard BCrypt)
-IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Email = N'admin@tuneai.app')
-BEGIN
-    INSERT INTO dbo.Users (Id, Email, DisplayName, PasswordHash, Role, AvailableCredits, IsActive)
-    VALUES (
-        @AdminUserId,
-        N'admin@tuneai.app',
-        N'TuneAI Administrator',
-        N'$2a$11$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', -- Admin123!
-        N'Admin',
-        999,
-        1
-    );
-END
-
--- 2. Insert Demo User (password: DemoUser123! hashed via standard BCrypt)
-IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Email = N'dev@tuneai.app')
+-- 1. Insert Local Development Test User (For offline local verification)
+IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Email = N'dev@tuneai.local')
 BEGIN
     INSERT INTO dbo.Users (Id, Email, DisplayName, PasswordHash, Role, AvailableCredits, IsActive)
     VALUES (
         @DemoUserId,
-        N'dev@tuneai.app',
-        N'Demo Tuner',
+        N'dev@tuneai.local',
+        N'Local Dev Tuner',
         N'$2a$11$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
         N'User',
         15,
@@ -74,7 +63,7 @@ BEGIN
     INSERT INTO dbo.CreditTransactions (UserId, Amount, TransactionType, PurchaseId, Description)
     VALUES (@DemoUserId, 5, N'Purchase', @PurchaseId, N'Purchased Starter Pack (5 Credits)');
 
-    -- 3. Insert Sample Car Project (with 1x1 GIF placeholder byte array)
+    -- 2. Insert Sample Car Project (with 1x1 GIF placeholder byte array)
     INSERT INTO dbo.CarProjects (
         Id,
         UserId,
@@ -98,11 +87,11 @@ BEGIN
         0x47494638396101000100800000FFFFFF00000021F90401000000002C00000000010001000002024401003B,
         N'image/gif',
         43,
-        N'Midnight purple widebody concept with aerodynamic carbon kit.',
+        N'Twin-turbo RB26DETT build project for aerodynamic testing.',
         0
     );
 
-    -- 4. Insert Sample Generation Request
+    -- 3. Insert Completed Generation Request Record
     INSERT INTO dbo.GenerationRequests (
         Id,
         CarProjectId,
@@ -114,23 +103,27 @@ BEGIN
         RequestMode,
         Status,
         OpenAiModel,
-        CreditsCost
+        CreditsCost,
+        CreatedAtUtc,
+        CompletedAtUtc
     )
     VALUES (
         @RequestId,
         @ProjectId,
         @DemoUserId,
-        N'Nissan Skyline R34 GT-R in a cyberpunk neon Tokyo street, aggressive stance, carbon fiber splitter, custom bronze forged wheels, realistic reflections',
+        N'Apply widebody flares, titanium exhaust tips, carbon GT wing and lowered stance',
         N'Cyberpunk Neon',
-        N'Widebody kit, Front splitter, Rims, GT wing',
+        N'Widebody Fenders, GT Rear Wing, Custom Forged Wheels',
         N'1024x1024',
         N'ImageToImageEdit',
         N'Completed',
         N'gpt-image-2.5-sunburst',
-        1
+        1,
+        SYSUTCDATETIME(),
+        SYSUTCDATETIME()
     );
 
-    -- 5. Insert Sample Generated Image
+    -- 4. Insert Generated Image Result Binary
     INSERT INTO dbo.GeneratedImages (
         GenerationRequestId,
         CarProjectId,
@@ -146,27 +139,25 @@ BEGIN
         @RequestId,
         @ProjectId,
         0x47494638396101000100800000FFFFFF00000021F90401000000002C00000000010001000002024401003B,
-        N'image/png',
+        N'image/gif',
         43,
         1024,
         1024,
-        N'Photorealistic widebody modified Nissan Skyline GT-R R34 under neon rain lighting',
+        N'Cyberpunk Neon tuned Nissan Skyline GT-R with aerodynamic widebody modifications.',
         1
     );
 
-    -- 6. Insert Sample Notification
-    INSERT INTO dbo.Notifications (
-        UserId,
-        Title,
-        Message,
-        Type,
-        IsRead
-    )
+    -- 5. Record Generation Usage Credit Transaction
+    INSERT INTO dbo.CreditTransactions (UserId, Amount, TransactionType, GenerationRequestId, Description)
+    VALUES (@DemoUserId, -1, N'GenerationUsage', @RequestId, N'AI Tuning render for Project Neo GT-R (Cyberpunk Neon)');
+
+    -- 6. Insert Welcome Notification
+    INSERT INTO dbo.Notifications (UserId, Title, Message, Type, IsRead)
     VALUES (
         @DemoUserId,
-        N'Tuning Complete!',
-        N'Your Project Neo GT-R Cyberpunk Neon tuning concept has finished rendering.',
-        N'GenerationCompleted',
+        N'Welcome to TuneAI Studio',
+        N'Your development workspace is ready. Explore the garage and tuning studio.',
+        N'SystemNotice',
         0
     );
 END

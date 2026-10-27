@@ -46,6 +46,17 @@ public class OpenAIService : IOpenAIService
         var model = request.Model ?? _options.DefaultModel;
         var size = request.Size ?? _options.DefaultSize;
 
+        // Model validation against officially supported image-editing models
+        if (!OpenAIOptions.IsModelSupported(model))
+        {
+            _logger.LogWarning("Configured AI model '{Model}' is not supported for image editing.", model);
+            return new OpenAIGenerationResult(
+                IsSuccess: false,
+                ErrorCode: "UNSUPPORTED_MODEL",
+                ErrorMessage: $"The configured AI model '{model}' is not supported for image editing. Supported models: {string.Join(", ", OpenAIOptions.DocumentedEditModels)}."
+            );
+        }
+
         using var form = new MultipartFormDataContent();
 
         // 1. Image binary content
@@ -93,9 +104,21 @@ public class OpenAIService : IOpenAIService
         }
 
         var endpoint = new Uri(new Uri(_options.BaseUrl), "images/generations");
+        var model = request.Model ?? _options.DefaultModel;
+
+        if (!OpenAIOptions.IsModelSupported(model))
+        {
+            _logger.LogWarning("Configured AI model '{Model}' is not supported.", model);
+            return new OpenAIGenerationResult(
+                IsSuccess: false,
+                ErrorCode: "UNSUPPORTED_MODEL",
+                ErrorMessage: $"The configured AI model '{model}' is not supported. Supported models: {string.Join(", ", OpenAIOptions.DocumentedEditModels)}."
+            );
+        }
+
         var payload = new
         {
-            model = request.Model ?? _options.DefaultModel,
+            model = model,
             prompt = request.Prompt,
             n = 1,
             size = request.Size ?? _options.DefaultSize,
@@ -126,8 +149,6 @@ public class OpenAIService : IOpenAIService
 
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogWarning("OpenAI API returned HTTP {StatusCode}: {Response}", response.StatusCode, responseBody);
-
                 string errorCode = $"HTTP_{(int)response.StatusCode}";
                 string errorMessage = "OpenAI service returned an error.";
 
@@ -151,10 +172,14 @@ public class OpenAIService : IOpenAIService
                     // If response is not JSON, retain generic error message
                 }
 
+                var sanitizedError = OpenAIOptions.SanitizeErrorMessage(errorMessage);
+                _logger.LogWarning("OpenAI API returned HTTP {StatusCode}: Code={ErrorCode}, Message={ErrorMessage}",
+                    response.StatusCode, errorCode, sanitizedError);
+
                 return new OpenAIGenerationResult(
                     IsSuccess: false,
                     ErrorCode: errorCode,
-                    ErrorMessage: errorMessage
+                    ErrorMessage: sanitizedError
                 );
             }
 
@@ -247,7 +272,7 @@ public class OpenAIService : IOpenAIService
             return new OpenAIGenerationResult(
                 IsSuccess: false,
                 ErrorCode: "UNEXPECTED_ERROR",
-                ErrorMessage: ex.Message
+                ErrorMessage: OpenAIOptions.SanitizeErrorMessage(ex.Message)
             );
         }
     }

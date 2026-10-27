@@ -15,12 +15,18 @@ public class TuningServiceTests
     private class FakeOpenAIService : IOpenAIService
     {
         public bool ShouldSucceed { get; set; } = true;
+        public bool ShouldThrowTimeout { get; set; } = false;
         public string? ErrorCodeToReturn { get; set; } = "content_policy_violation";
         public string? ErrorMessageToReturn { get; set; } = "Prompt violated safety guidelines.";
         public byte[] GeneratedBytes { get; set; } = new byte[] { 0x89, 0x50, 0x4E, 0x47 }; // PNG magic bytes
 
         public Task<OpenAIGenerationResult> EditImageAsync(OpenAIImageEditRequest request, CancellationToken cancellationToken = default)
         {
+            if (ShouldThrowTimeout)
+            {
+                throw new TaskCanceledException("OpenAI Image API request timed out after 120s.");
+            }
+
             if (ShouldSucceed)
             {
                 return Task.FromResult(new OpenAIGenerationResult(
@@ -39,6 +45,11 @@ public class TuningServiceTests
 
         public Task<OpenAIGenerationResult> GenerateImageAsync(OpenAIGenerationRequest request, CancellationToken cancellationToken = default)
         {
+            if (ShouldThrowTimeout)
+            {
+                throw new TaskCanceledException("OpenAI Image API request timed out after 120s.");
+            }
+
             if (ShouldSucceed)
             {
                 return Task.FromResult(new OpenAIGenerationResult(
@@ -72,7 +83,8 @@ public class TuningServiceTests
     {
         var pricingOpts = Options.Create(pricing ?? new CreditPricingOptions());
         var openAiOpts = Options.Create(openAi ?? new OpenAIOptions());
-        var creditService = new CreditService(db, pricingOpts, NullLogger<CreditService>.Instance);
+        var env = new TestHostEnvironment { EnvironmentName = "Development" };
+        var creditService = new CreditService(db, pricingOpts, env, NullLogger<CreditService>.Instance);
         return new TuningService(db, aiService, creditService, pricingOpts, openAiOpts, NullLogger<TuningService>.Instance);
     }
 
@@ -188,5 +200,86 @@ public class TuningServiceTests
         var userAfter = await db.Users.FindAsync(user.Id);
         Assert.Equal(8, userAfter!.AvailableCredits);
         Assert.Equal(2, result.CreditsCost);
+    }
+
+    [Fact]
+    public async Task CreateGenerationRequest_WithUnsupportedModel_ThrowsInvalidOperationException_WithoutDeductingCredits()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var fakeAi = new FakeOpenAIService { ShouldSucceed = true };
+        var invalidOpenAiConfig = new OpenAIOptions { DefaultModel = "unsupported-image-model-xyz" };
+        var tuningService = CreateTuningService(db, fakeAi, openAi: invalidOpenAiConfig);
+
+        var user = new User { Email = "modeluser@tuneai.app", DisplayName = "Tuner", PasswordHash = "h", AvailableCredits = 5 };
+        db.Users.Add(user);
+
+        var project = new CarProject
+        {
+            UserId = user.Id,
+            Title = "Project S14",
+            Make = "Nissan",
+            Model = "240SX",
+            OriginalImageData = new byte[] { 1, 2, 3 }
+        };
+        db.CarProjects.Add(project);
+        await db.SaveChangesAsync();
+
+        var requestDto = new CreateTuningRequestDto(project.Id, "Drift tune", "Drift Beast", "Widebody", "1024x1024");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            tuningService.CreateGenerationRequestAsync(user.Id, requestDto));
+
+        Assert.Contains("is not supported", ex.Message);
+
+        // Credits must NOT be deducted
+        var userAfter = await db.Users.FindAsync(user.Id);
+        Assert.Equal(5, userAfter!.AvailableCredits);
+        Assert.Empty(db.CreditTransactions);
+    }
+
+    [Fact]
+    public async Task CreateGenerationRequest_WhenTimeoutOccurs_MarksRequestFailed_AndRefundsCredits()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var fakeAi = new FakeOpenAIService { ShouldThrowTimeout = true };
+        var tuningService = CreateTuningService(db, fakeAi);
+
+        var user = new User { Email = "timeout@tuneai.app", DisplayName = "Tuner", PasswordHash = "h", AvailableCredits = 4 };
+        db.Users.Add(user);
+
+        var project = new CarProject
+        {
+            UserId = user.Id,
+            Title = "Project Supra",
+            Make = "Toyota",
+            Model = "Supra MK4",
+            OriginalImageData = new byte[] { 1, 2, 3 }
+        };
+        db.CarProjects.Add(project);
+        await db.SaveChangesAsync();
+
+        var requestDto = new CreateTuningRequestDto(project.Id, "Single turbo setup", "Street Racing", "Carbon Hood", "1024x1024");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            tuningService.CreateGenerationRequestAsync(user.Id, requestDto));
+
+        Assert.Contains("TIMEOUT", ex.Message);
+
+        var genRequest = await db.GenerationRequests.FirstOrDefaultAsync(r => r.CarProjectId == project.Id);
+        Assert.NotNull(genRequest);
+        Assert.Equal("Failed", genRequest.Status);
+        Assert.Equal("TIMEOUT", genRequest.ErrorCode);
+
+        // Check user credits were refunded back to 4
+        var userAfter = await db.Users.FindAsync(user.Id);
+        Assert.Equal(4, userAfter!.AvailableCredits);
+
+        var refundTxn = await db.CreditTransactions.FirstOrDefaultAsync(t => t.TransactionType == "Refund" && t.GenerationRequestId == genRequest.Id);
+        Assert.NotNull(refundTxn);
+        Assert.Equal(1, refundTxn.Amount);
     }
 }

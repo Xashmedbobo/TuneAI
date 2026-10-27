@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using TuneAI.Backend.Configuration;
 using TuneAI.Backend.Data;
@@ -12,6 +13,7 @@ public class CreditService : ICreditService
 {
     private readonly TuneAIDbContext _dbContext;
     private readonly CreditPricingOptions _pricingOptions;
+    private readonly IHostEnvironment _environment;
     private readonly ILogger<CreditService> _logger;
 
     private static readonly List<CreditPackageDto> DefaultPackages = new()
@@ -24,10 +26,12 @@ public class CreditService : ICreditService
     public CreditService(
         TuneAIDbContext dbContext,
         IOptions<CreditPricingOptions> pricingOptions,
+        IHostEnvironment environment,
         ILogger<CreditService> logger)
     {
         _dbContext = dbContext;
         _pricingOptions = pricingOptions?.Value ?? new CreditPricingOptions();
+        _environment = environment;
         _logger = logger;
     }
 
@@ -205,6 +209,38 @@ public class CreditService : ICreditService
             throw new ArgumentException($"Invalid package ID '{dto.PackageId}'.");
         }
 
+        var provider = string.IsNullOrWhiteSpace(dto.PaymentProvider) ? "Simulated" : dto.PaymentProvider.Trim();
+
+        // Enforce production security rules
+        if (provider.Equals("Simulated", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!_environment.IsDevelopment() && !_pricingOptions.AllowSimulatedPurchases)
+            {
+                _logger.LogWarning("Rejected simulated purchase attempt by user {UserId} in non-development environment.", userId);
+                throw new InvalidOperationException("Simulated payment purchases are disabled in production. A verified store billing transaction from Google Play or Apple App Store is required.");
+            }
+        }
+        else
+        {
+            // Real store billing provider (e.g. GooglePlayBilling, AppleInAppPurchase, Stripe)
+            if (string.IsNullOrWhiteSpace(dto.ExternalTransactionId))
+            {
+                throw new ArgumentException($"A valid external transaction ID or receipt token is required for payment provider '{provider}'.");
+            }
+
+            // In production, real store receipts require server-to-server verification with Apple / Google Play Developer APIs.
+            // When external store verification keys are not yet configured and simulated purchases are disallowed, reject unverified client claims.
+            if (!_environment.IsDevelopment() && !_pricingOptions.AllowSimulatedPurchases)
+            {
+                _logger.LogError("Server-side receipt verification for '{Provider}' is not configured in production settings.", provider);
+                throw new InvalidOperationException($"Server-side receipt verification for payment provider '{provider}' is not configured. Active Google Play / App Store Server API credentials are required.");
+            }
+            else
+            {
+                _logger.LogWarning("Processing purchase with provider '{Provider}' in test/development mode.", provider);
+            }
+        }
+
         var idempotencyKey = string.IsNullOrWhiteSpace(dto.IdempotencyKey)
             ? $"IDEM-{userId}-{dto.PackageId}-{DateTime.UtcNow.Ticks}"
             : dto.IdempotencyKey.Trim();
@@ -220,6 +256,19 @@ public class CreditService : ICreditService
             return new PurchaseResultDto(existingPurchase.Id, existingPurchase.Status, existingPurchase.CreditsAdded, currentUser.AvailableCredits);
         }
 
+        // Replay check: prevent submitting the same external transaction receipt multiple times
+        if (!string.IsNullOrWhiteSpace(dto.ExternalTransactionId))
+        {
+            var existingTxn = await _dbContext.Purchases
+                .FirstOrDefaultAsync(p => p.PaymentProvider == provider && p.ExternalTransactionId == dto.ExternalTransactionId, ct);
+            if (existingTxn != null)
+            {
+                _logger.LogWarning("Duplicate external transaction ID detected: {TxnId} for provider {Provider}", dto.ExternalTransactionId, provider);
+                var currentUser = await _dbContext.Users.FirstAsync(u => u.Id == userId, ct);
+                return new PurchaseResultDto(existingTxn.Id, existingTxn.Status, existingTxn.CreditsAdded, currentUser.AvailableCredits);
+            }
+        }
+
         var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user == null)
         {
@@ -233,7 +282,7 @@ public class CreditService : ICreditService
             CreditsAdded = package.Credits,
             PricePaid = package.Price,
             Currency = package.Currency,
-            PaymentProvider = string.IsNullOrWhiteSpace(dto.PaymentProvider) ? "Simulated" : dto.PaymentProvider,
+            PaymentProvider = provider,
             ExternalTransactionId = dto.ExternalTransactionId ?? $"TXN-{Guid.NewGuid():N}",
             Status = "Completed",
             IdempotencyKey = idempotencyKey,

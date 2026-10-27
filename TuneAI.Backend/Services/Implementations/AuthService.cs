@@ -258,6 +258,74 @@ public class AuthService : IAuthService
         return Convert.ToBase64String(randomNumber);
     }
 
+    public async Task<AuthResponseDto> SetupInitialAdminAsync(AdminSetupRequestDto dto, CancellationToken ct = default)
+    {
+        // 1. Check if any admin account already exists
+        var adminExists = await _dbContext.Users.AnyAsync(u => u.Role == "Admin", ct);
+        if (adminExists)
+        {
+            throw new InvalidOperationException("Initial administrator account already exists. Administrator setup is permanently locked.");
+        }
+
+        if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.Password))
+        {
+            throw new ArgumentException("Admin email and password are required.");
+        }
+
+        if (dto.Password.Length < 10)
+        {
+            throw new ArgumentException("Administrator password must be at least 10 characters long.");
+        }
+
+        var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
+        var existingUser = await _dbContext.Users.AnyAsync(u => u.Email == normalizedEmail, ct);
+        if (existingUser)
+        {
+            throw new InvalidOperationException("A user with this email already exists.");
+        }
+
+        var passwordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password);
+        var refreshToken = GenerateRefreshTokenString();
+
+        var admin = new User
+        {
+            Email = normalizedEmail,
+            DisplayName = string.IsNullOrWhiteSpace(dto.DisplayName) ? "TuneAI Administrator" : dto.DisplayName.Trim(),
+            PasswordHash = passwordHash,
+            Role = "Admin",
+            AvailableCredits = 500,
+            IsActive = true,
+            RefreshToken = refreshToken,
+            RefreshTokenExpiryUtc = DateTime.UtcNow.AddDays(_jwtOptions.RefreshTokenExpirationDays),
+            CreatedAtUtc = DateTime.UtcNow,
+            UpdatedAtUtc = DateTime.UtcNow
+        };
+
+        _dbContext.Users.Add(admin);
+
+        _dbContext.AuditLogs.Add(new AuditLog
+        {
+            UserId = admin.Id,
+            Action = "InitialAdminSetup",
+            EntityName = "Users",
+            EntityId = admin.Id.ToString(),
+            DetailsJson = "Initial administrator bootstrap account created securely.",
+            CreatedAtUtc = DateTime.UtcNow
+        });
+
+        await _dbContext.SaveChangesAsync(ct);
+        _logger.LogInformation("Initial administrator account {Email} created successfully. Setup is now locked.", normalizedEmail);
+
+        var (accessToken, expiresInSeconds) = GenerateAccessToken(admin);
+
+        return new AuthResponseDto(
+            AccessToken: accessToken,
+            RefreshToken: refreshToken,
+            ExpiresInSeconds: expiresInSeconds,
+            User: MapToProfileDto(admin)
+        );
+    }
+
     private static UserProfileDto MapToProfileDto(User user) => new(
         Id: user.Id,
         Email: user.Email,

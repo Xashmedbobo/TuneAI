@@ -10,6 +10,12 @@ public class CreditPricingOptions
     public int GenerationCostCredits { get; set; } = 1;
 
     /// <summary>
+    /// When true, allows simulated purchases for local testing and developer environments.
+    /// Strictly false by default in production.
+    /// </summary>
+    public bool AllowSimulatedPurchases { get; set; } = false;
+
+    /// <summary>
     /// Configurable list of available credit packages.
     /// </summary>
     public List<CreditPackageConfig> Packages { get; set; } = new()

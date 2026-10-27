@@ -68,6 +68,15 @@ public class TuningService : ITuningService
             throw new KeyNotFoundException($"Project '{dto.CarProjectId}' was not found or access is denied.");
         }
 
+        var openAiModel = !string.IsNullOrWhiteSpace(_openAIOptions.DefaultModel)
+            ? _openAIOptions.DefaultModel
+            : "gpt-image-2.5-sunburst";
+
+        if (!OpenAIOptions.IsModelSupported(openAiModel))
+        {
+            throw new InvalidOperationException($"The configured AI model '{openAiModel}' is not supported for image editing. Supported models: {string.Join(", ", OpenAIOptions.DocumentedEditModels)}.");
+        }
+
         var creditsCost = _pricingOptions.GenerationCostCredits > 0 ? _pricingOptions.GenerationCostCredits : 1;
 
         // 2. Concurrency-safe atomic credit deduction
@@ -86,9 +95,6 @@ public class TuningService : ITuningService
         // 3. Determine request mode: Image-to-Image (if source photo exists) or Text-to-Image
         bool hasOriginalImage = project.OriginalImageData != null && project.OriginalImageData.Length > 0;
         var requestMode = hasOriginalImage ? "ImageToImageEdit" : "TextToImagePrompt";
-        var openAiModel = !string.IsNullOrWhiteSpace(_openAIOptions.DefaultModel)
-            ? _openAIOptions.DefaultModel
-            : "gpt-image-2.5-sunburst";
 
         var genRequest = new GenerationRequest
         {
@@ -124,33 +130,56 @@ public class TuningService : ITuningService
             fullTuningPrompt = $"A high-detail realistic modified tuning concept of a {carIdentity}. Style: {styleEnhancement}. Modifications: {dto.TargetParts ?? "custom aerodynamic kit and wheels"}. Details: {dto.Prompt}. Photorealistic 8K render, automotive studio lighting.";
         }
 
-        // 5. Invoke OpenAI Image API
+        // 5. Invoke OpenAI Image API with timeout and resilience protection
         OpenAIGenerationResult aiResult;
-        if (hasOriginalImage)
+        try
         {
-            aiResult = await _openAIService.EditImageAsync(new OpenAIImageEditRequest(
-                ImageBytes: project.OriginalImageData!,
-                ImageContentType: project.OriginalImageContentType ?? "image/png",
-                Prompt: fullTuningPrompt,
-                Model: genRequest.OpenAiModel,
-                Size: genRequest.Resolution
-            ), ct);
+            if (hasOriginalImage)
+            {
+                aiResult = await _openAIService.EditImageAsync(new OpenAIImageEditRequest(
+                    ImageBytes: project.OriginalImageData!,
+                    ImageContentType: project.OriginalImageContentType ?? "image/png",
+                    Prompt: fullTuningPrompt,
+                    Model: genRequest.OpenAiModel,
+                    Size: genRequest.Resolution
+                ), ct);
+            }
+            else
+            {
+                aiResult = await _openAIService.GenerateImageAsync(new OpenAIGenerationRequest(
+                    Prompt: fullTuningPrompt,
+                    Model: genRequest.OpenAiModel,
+                    Size: genRequest.Resolution
+                ), ct);
+            }
         }
-        else
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            aiResult = await _openAIService.GenerateImageAsync(new OpenAIGenerationRequest(
-                Prompt: fullTuningPrompt,
-                Model: genRequest.OpenAiModel,
-                Size: genRequest.Resolution
-            ), ct);
+            // Upstream HTTP timeout occurred (120s limit reached)
+            _logger.LogWarning("OpenAI generation timed out for request {RequestId}.", genRequest.Id);
+            aiResult = new OpenAIGenerationResult(
+                IsSuccess: false,
+                ErrorCode: "TIMEOUT",
+                ErrorMessage: "The image generation request timed out after 120 seconds."
+            );
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unexpected error occurred during AI image generation for request {RequestId}.", genRequest.Id);
+            aiResult = new OpenAIGenerationResult(
+                IsSuccess: false,
+                ErrorCode: "UNEXPECTED_ERROR",
+                ErrorMessage: OpenAIOptions.SanitizeErrorMessage(ex.Message)
+            );
         }
 
         // 6. Handle Error / Failure state -> REFUND CREDITS ATOMICALLY
         if (!aiResult.IsSuccess || aiResult.ImageBytes == null)
         {
+            var sanitizedMsg = OpenAIOptions.SanitizeErrorMessage(aiResult.ErrorMessage ?? "Unknown OpenAI generation error.");
             genRequest.Status = "Failed";
             genRequest.ErrorCode = aiResult.ErrorCode ?? "GENERATION_FAILED";
-            genRequest.ErrorMessage = aiResult.ErrorMessage ?? "Unknown OpenAI generation error.";
+            genRequest.ErrorMessage = sanitizedMsg;
             genRequest.CompletedAtUtc = DateTime.UtcNow;
 
             await _dbContext.SaveChangesAsync(ct);
@@ -166,7 +195,7 @@ public class TuningService : ITuningService
             _logger.LogWarning("Generation request {RequestId} failed with code {ErrorCode}. User refunded.",
                 genRequest.Id, genRequest.ErrorCode);
 
-            throw new InvalidOperationException($"AI Tuning failed: {genRequest.ErrorMessage} (Code: {genRequest.ErrorCode}). Your credit has been refunded.");
+            throw new InvalidOperationException($"AI Tuning failed: {sanitizedMsg} (Code: {genRequest.ErrorCode}). Your credit has been refunded.");
         }
 
         // 7. Persist generated image binary into SQL Server VARBINARY(MAX)

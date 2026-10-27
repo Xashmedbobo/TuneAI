@@ -36,3 +36,10 @@ public record UpdateProfileRequestDto(
     string? CurrentPassword,
     string? NewPassword
 );
+
+public record AdminSetupRequestDto(
+    string Email,
+    string Password,
+    string DisplayName,
+    string? SetupSecret = null
+);

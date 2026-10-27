@@ -53,6 +53,24 @@ public class AuthController : ControllerBase
         }
     }
 
+    [HttpPost("setup-admin")]
+    public async Task<ActionResult<AuthResponseDto>> SetupInitialAdmin([FromBody] AdminSetupRequestDto dto, CancellationToken ct)
+    {
+        try
+        {
+            var result = await _authService.SetupInitialAdminAsync(dto, ct);
+            return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
     [HttpPost("refresh")]
     public async Task<ActionResult<AuthResponseDto>> Refresh([FromBody] RefreshTokenRequestDto dto, CancellationToken ct)
     {
