@@ -92,12 +92,12 @@ A) Backend Build:
 
 B) Backend Avtomatlashtirilgan Testlar:
 - Buyruq: dotnet test TuneAI.Backend.Tests/TuneAI.Backend.Tests.csproj --no-build
-- Natija: Пройден! : не пройдено 0, пройдено 29, пропущено 0, всего 29.
-- Chiqish kodi: 0 (BARCHA 29 TA TEST MUVAFFAQIYATLI O'TDI)
-  * AuthServiceTests: 6 ta test
+- Natija: Пройден! : не пройдено 0, пройдено 32, пропущено 0, всего 32.
+- Chiqish kodi: 0 (BARCHA 32 TA TEST MUVAFFAQIYATLI O'TDI)
+  * AuthServiceTests: 8 ta test
   * ProjectServiceTests: 5 ta test
   * CreditServiceTests: 8 ta test
-  * TuningServiceTests: 6 ta test
+  * TuningServiceTests: 7 ta test
   * AdminServiceTests: 4 ta test
 
 C) Flutter Mobil Statik Tahlil:
