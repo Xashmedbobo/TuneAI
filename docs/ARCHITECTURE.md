@@ -9,15 +9,16 @@ The technical architecture is strictly standardized on:
 - **Backend API**: ASP.NET Core 8.0 Web API (C#)
 - **Database Engine**: Microsoft SQL Server with non-clustered indexing and dedicated binary streaming endpoints for `VARBINARY(MAX)` image persistence
 - **AI Synthesis**: OpenAI Image Editing API (`/v1/images/edits` with `multipart/form-data`) using modern GPT Image models (`gpt-image-2.5-sunburst`, `gpt-image-2`)
-- **Security & Authorization**: JWT Bearer token authentication with BCrypt password hashing and role-based access control (Admin / Member)
-- **Financial & Monetization Ledger**: Double-entry credit ledger, atomic reservation/refund state machine, and idempotent purchase processing
+- **Security & Authorization**: JWT Bearer token authentication with BCrypt password hashing and role-based access control (Admin / User)
+- **Financial & Monetization Ledger**: Double-entry credit ledger, atomic reservation/refund state machine, configurable package tiers, and idempotent purchase processing
 
 ```
 +-------------------------------------------------------------------------+
 |                           Flutter Mobile Client                         |
 |  - 22 Responsive Screens (Studio, Compare, Garage, History, Store, etc) |
 |  - State Management: Provider Pattern (Auth, Garage, Tuning, Credits)    |
-|  - Persistence: SharedPreferences Token Storage & Cache                 |
+|  - Dynamic Base URL switching with local persistence in AuthStorage     |
+|  - Native image byte downloading & local caching                        |
 +------------------------------------+------------------------------------+
                                      | HTTPS (REST / JSON & Binary Streams)
                                      v
@@ -26,7 +27,8 @@ The technical architecture is strictly standardized on:
 |  - JWT Bearer Authentication & Role-Based Access Control (RBAC)         |
 |  - Global Exception Handling, Model Validation & Request Auditing       |
 |  - Atomic Credit Deduction & Automatic Failure Refund Engine            |
-|  - OpenAI Image-to-Image Multipart/Form-Data Orchestrator              |
+|  - Configurable Pricing Options (CreditPricingOptions) via Settings     |
+|  - OpenAI Image-to-Image Multipart/Form-Data Orchestrator (b64_json)   |
 +-------------------+---------------------------------+-------------------+
                     |                                 |
                     | Entity Framework Core / TDS     | HTTPS / REST (Multipart)
@@ -44,93 +46,97 @@ The technical architecture is strictly standardized on:
 
 ---
 
-## 2. Component Responsibilities
+## 2. Component Responsibilities & Screen Audit
 
 ### 2.1 Flutter Mobile Client (`tuneai-mobile`)
-The Flutter client delivers an automotive-grade dark-themed UI adhering to reactive architectural principles:
-- **Presentation Layer (22 Dedicated Screens)**:
-  1. `SplashScreen`: Cold-boot branding, session validation, and intelligent routing.
-  2. `OnboardingScreen`: 3-stage visual introduction highlighting AI car tuning, garage management, and custom style controls.
-  3. `AuthScreen`: Dual-mode Login / Registration with BCrypt credential validation on the backend.
-  4. `HomeScreen`: Quick studio launch, real-time credit status pill, recent projects carousel, and style inspiration grid.
-  5. `TuningStudioScreen`: Central workspace integrating vehicle selection, style cards, part options, prompt input, and generation triggers.
-  6. `ImagePickerScreen`: High-resolution gallery selection or live camera capture with pre-flight format validation.
-  7. `StyleSelectionScreen`: Visual grid of all 10 tuning styles with detailed automotive modifiers.
-  8. `TuningOptionsScreen`: Granular part toggles (widebody kits, rear wings, carbon diffusers, forged wheels, exhaust tips).
-  9. `PromptInputScreen`: Natural language design conditioning with automotive keyword shortcuts.
-  10. `GenerationProgressScreen`: Multi-phase visual rendering progress indicator with real-time status polling.
-  11. `GeneratedResultScreen`: High-definition display of generated output with generation metrics.
-  12. `BeforeAfterScreen`: Interactive split-screen slider for instantaneous original vs. tuned comparisons.
-  13. `SaveShareScreen`: Export rendered concepts, download to device, or share via native system sheets.
-  14. `GarageScreen`: User vehicle portfolio, project renaming, deletion, and quick retune options.
-  15. `ProjectDetailScreen`: Detailed breakdown of vehicle specifications, modifications, and generation history.
-  16. `GenerationHistoryScreen`: Chronological timeline of all historical prompts, styles, costs, and statuses.
-  17. `CreditHistoryScreen`: Real-time transaction ledger displaying deposits, deductions, and refunds.
-  18. `PurchaseCreditsScreen`: Tiered credit package store with instant checkout and balance updates.
-  19. `ProfileScreen`: User avatar, statistics summary (projects, renders, credits spent), and profile editing.
-  20. `SettingsScreen`: Theme preferences, API server address overrides, cache clearing, and account deletion workflow.
-  21. `HelpSupportScreen`: Automotive FAQ accordion, support ticketing, and contact channels.
-  22. `LegalTermsScreen`: Privacy policy, terms of service, and AI content generation disclaimers.
+The Flutter client delivers an automotive-grade dark-themed UI adhering to reactive architectural principles. All 22 screens are fully implemented and connected to backend contracts:
 
-- **State Management & Architecture**:
-  - `AuthProvider`: Manages JWT tokens, session lifecycle, and authenticated user profiles.
-  - `GarageProvider`: Manages car projects, vehicle photo uploads, and project mutations.
-  - `TuningProvider`: Manages tuning studio state, style presets, custom prompts, and AI execution.
-  - `CreditsProvider`: Tracks live balance, available packages, purchase flows, and ledger logs.
-  - `NotificationsProvider`: Polls unread alerts and coordinates in-app notifications.
-
-### 2.2 ASP.NET Core Web API (`TuneAI.Backend`)
-The backend orchestrates all security, business rules, transactional guarantees, and external AI integrations:
-- **Authentication & Authorization**: Issues HMAC-SHA256 signed JWT tokens (configurable lifetime) and refresh tokens. Role-based policies restrict administration endpoints to `Admin` users.
-- **Credit Engine**: Guarantees atomic credit deductions via SQL Server transactional updates (`AvailableCredits >= cost`). Employs a non-reentrant refund mechanism when upstream AI calls fail.
-- **Prompt Engineering & Context Enrichment**: Blends vehicle make/model/year with tuning style parameters, aero components, and user prompt instructions to produce photorealistic automotive prompts.
-- **OpenAI Proxy & Image Transformation**: Transmits original vehicle images and conditioning prompts via `multipart/form-data` to `/v1/images/edits`. Handles Base64 or URL responses, image byte extraction, and error code normalization.
-- **Streaming Endpoints**: Serves raw image payloads (`image/png`, `image/jpeg`) with cache control headers, preventing binary bloat in standard REST JSON listings.
+| # | Screen File | Status | Verification & Functional Path |
+| :--- | :--- | :--- | :--- |
+| 1 | `splash_screen.dart` | **Fully Implemented** | Cold-boot branding, token verification via `AuthStorage`, intelligent route dispatch. |
+| 2 | `onboarding_screen.dart` | **Fully Implemented** | 3-step feature walkthrough, marks onboarding completed in `AuthStorage`, routes to auth. |
+| 3 | `auth_screen.dart` | **Fully Implemented** | Dual-mode login/registration, BCrypt backend verification, JWT + Refresh token acquisition. |
+| 4 | `home_screen.dart` | **Fully Implemented** | Studio quick-launcher, live credit pill, active vehicle list, bottom navigation. |
+| 5 | `tuning_studio_screen.dart` | **Fully Implemented** | Studio workflow connecting car photo preview, style selection, aero parts toggles, and prompt. |
+| 6 | `image_picker_screen.dart` | **Fully Implemented** | Camera capture and gallery selection, pre-flight 30MB check, multipart upload to API. |
+| 7 | `style_selection_screen.dart` | **Fully Implemented** | Visual selection across 10 specialized automotive tuning presets. |
+| 8 | `tuning_options_screen.dart` | **Fully Implemented** | Granular aero component toggles (widebody, GT wing, diffusers, custom wheels, exhaust). |
+| 9 | `prompt_input_screen.dart` | **Fully Implemented** | Text input with quick automotive descriptor chips, updates `TuningProvider`. |
+| 10 | `generation_progress_screen.dart` | **Fully Implemented** | Stepper progress, real-time backend API invocation, server credit synchronization. |
+| 11 | `generated_result_screen.dart` | **Fully Implemented** | High-definition display of generated output, favorite toggling, navigation to compare/share. |
+| 12 | `before_after_screen.dart` | **Fully Implemented** | Interactive split comparison between original stock photo and AI concept rendering. |
+| 13 | `save_share_screen.dart` | **Fully Implemented** | Real image binary download via `ApiService.downloadImageBytes`, size reporting, URL copying. |
+| 14 | `garage_screen.dart` | **Fully Implemented** | User vehicle portfolio, active vs archived filter, add vehicle modal, project deletion. |
+| 15 | `project_detail_screen.dart` | **Fully Implemented** | Vehicle specifications, photo upload trigger, edit name/make/model/year/notes, delete vehicle. |
+| 16 | `generation_history_screen.dart` | **Fully Implemented** | Paginated timeline of historical prompts, styles, costs, and statuses (`GET /api/tuning/history`). |
+| 17 | `credit_history_screen.dart` | **Fully Implemented** | Real double-entry audit ledger displaying deposits, debits, and automatic failure refunds. |
+| 18 | `purchase_credits_screen.dart` | **Fully Implemented** | Tiered credit package store, provider selection, idempotent purchase processing. |
+| 19 | `profile_screen.dart` | **Fully Implemented** | User stats (credits, cars), edit display name and password (`PUT /api/auth/profile`), delete account. |
+| 20 | `settings_screen.dart` | **Fully Implemented** | Backend API URL configuration, health testing, URL saving to `AuthStorage`, cache clearing. |
+| 21 | `help_support_screen.dart` | **Fully Implemented** | Automotive tuning FAQ accordion, refund explanation, customer support contact sheet. |
+| 22 | `legal_terms_screen.dart` | **Fully Implemented** | Privacy policy, terms of service, AI image copyright, and account deletion disclosures. |
 
 ---
 
-## 3. Database Architecture & Binary Storage
-
-### 3.1 SQL Server Entity Model
-The schema comprises 8 core relational entities designed for ACID compliance and performance:
-1. `Users`: Identity, email uniqueness, BCrypt password hash, role (`Member`/`Admin`), available credits constraint (`CHECK (AvailableCredits >= 0)`), and refresh token data.
-2. `CarProjects`: Vehicle metadata (Make, Model, Year, Notes), ownership link (`UserId`), archive state (`IsArchived`), and original vehicle binary (`OriginalImageData VARBINARY(MAX)`).
-3. `GenerationRequests`: Tracks request lifecycle (`Pending` -> `Processing` -> `Completed` / `Failed`), execution mode (`ImageToImage` / `TextToImage`), style preset, enriched prompt, OpenAI request ID, credit cost, and failure diagnostics.
-4. `GeneratedImages`: Output image binary (`ImageData VARBINARY(MAX)`), revised prompt, file size, dimensions (`Width`, `Height`), and MIME type.
-5. `CreditTransactions`: Double-entry audit ledger recording every credit debit, purchase deposit, bonus, or failed-generation refund.
-6. `Purchases`: Commercial store purchase ledger with unique `PaymentReference` constraints ensuring idempotent store billing.
-7. `Notifications`: In-app notification center tracking user notifications, status, and read receipts.
-8. `AuditLogs`: Security and administrative audit trail recording critical actions, IP addresses, and actors.
-
-### 3.2 Binary Optimization Strategy
-- **Index Segregation**: `VARBINARY(MAX)` columns are strictly excluded from all non-clustered indexes. Only keys, timestamps, and filter fields are indexed.
-- **DTO Projection**: Listing queries (`GET /api/carprojects`, `GET /api/tuning/history`) project lightweight records without image byte arrays.
-- **Dedicated Streams**: `GET /api/carprojects/{id}/image` and `GET /api/tuning/images/{id}` stream raw image bytes directly using HTTP 200 File responses.
-
----
-
-## 4. Real AI Image Generation: Image-to-Image Workflow
+## 3. Real AI Image Generation: Image-to-Image Workflow
 
 Modern OpenAI image-to-image editing uses `/v1/images/edits`:
-1. **Request Validation**: Validates user ownership, image MIME types (PNG, JPEG, WebP), file size (< 30MB), and available credits.
-2. **Credit Reservation**: Atomic credit deduction is committed to the database before invoking OpenAI.
-3. **Payload Construction**:
-   - Original car image bytes formatted as `multipart/form-data` form field `image`.
-   - Prompt conditioned with automotive terminology, camera perspective retention, and lighting cues.
-   - Model parameter configured to supported editing models (e.g., `gpt-image-2.5-sunburst` or `gpt-image-2`).
-4. **Execution & Resiliency**:
-   - Upstream HTTP timeouts set to 120 seconds.
-   - Transient 429 rate limits handled with backoff.
-5. **Persistence or Refund**:
-   - **Success**: Generated bytes parsed, stored in `dbo.GeneratedImages`, and request marked `Completed`.
-   - **Failure**: Upstream errors caught, request marked `Failed`, and a credit `Refund` transaction is issued immediately to restore user balance.
+1. **Request Validation**:
+   - Validates user ownership of `carProjectId`.
+   - Validates image presence and MIME type (`image/png`, `image/jpeg`, `image/webp`) with maximum file size of 30MB.
+   - Enforces positive credit balance.
+2. **Atomic Credit Reservation**:
+   - Atomically deducts configured generation cost (default: 1 credit) from user balance before external API execution.
+3. **Multipart Request Construction**:
+   - `image`: Raw binary byte content of original vehicle image.
+   - `prompt`: Automotive engineering instructions retaining vehicle geometry, stance, lighting, and camera perspective while applying selected aero parts and style.
+   - `model`: Configured via `OpenAIOptions.DefaultModel` (`gpt-image-2.5-sunburst` or `gpt-image-2`).
+   - `size`: Output resolution (`1024x1024`).
+   - `response_format`: Explicitly set to `b64_json` for direct payload decoding, eliminating temporary URL expiration issues.
+4. **Resilience & Transactional Refund Guarantees**:
+   - Timeouts configured at 120 seconds.
+   - Exponential backoff for HTTP 429 rate limit triggers.
+   - **Automatic Credit Refund**: If OpenAI returns an error, safety policy violation, or timeout, the request is marked `Failed` and an atomic `Refund` transaction is issued immediately to restore user credits. Duplicate refunds are strictly prevented by database checks on `GenerationRequestId`.
+5. **Persistence**:
+   - Decoded output image binary is stored in `dbo.GeneratedImages` as `VARBINARY(MAX)`.
+   - Streaming endpoints (`GET /api/tuning/images/{id}`) return binary data with HTTP caching headers.
 
 ---
 
-## 5. Security & Secret Management
+## 4. Monetization & Credit System
 
-- **Zero Client Secret Exposure**: Flutter application contains no private API keys or database connection strings.
-- **Local Development**: Managed using .NET User Secrets (`dotnet user-secrets set "OpenAI:ApiKey"`).
-- **Production Deployments**: Configured via environment variables (`TUNEAI_OPENAI__APIKEY`, `TUNEAI_JWT__SECRETKEY`, `ConnectionStrings__DefaultConnection`).
-- **Cryptographic Storage**: User passwords hashed using BCrypt with individual salts.
-- **Ownership Verification**: All project, image, and credit endpoints enforce explicit ownership checks comparing the authenticated `ClaimTypes.NameIdentifier` against the resource's `UserId`.
+1. **Configurable Pricing (`CreditPricingOptions`)**:
+   - Generation cost per render is configured in `appsettings.json` (`CreditPricing:GenerationCostCredits`).
+   - Package pricing is configurable (`CreditPricing:Packages`) with tiered entries:
+     * Starter Pack: 10 credits / $4.99
+     * Tuner Pro (Popular): 30 credits / $9.99
+     * Garage Master: 100 credits / $24.99
+2. **Ledger & Audit Trail**:
+   - Every balance mutation generates a permanent row in `dbo.CreditTransactions`.
+   - Supported transaction types: `InitialGrant`, `Purchase`, `GenerationUsage`, `Refund`, `AdminAdjustment`.
+3. **Idempotent Purchase Processing**:
+   - Unique non-clustered index on `Purchases.IdempotencyKey` prevents duplicate credit delivery from repeated user clicks or duplicated store webhook notifications.
+4. **Store Billing Separation**:
+   - The platform provides a production-grade backend ledger and simulated development checkout. Native store billing (Google Play Billing / Apple StoreKit) requires merchant account configuration, app bundle signing, and store product IDs.
+
+---
+
+## 5. Administration & Analytics
+
+Protected under `[Authorize(Roles = "Admin")]`:
+- **Analytics Endpoint (`GET /api/admin/analytics`)**: Aggregates total users, active users, total car projects, total generation requests, success/failure counts, total credits issued/consumed, total revenue, and top 10 popular tuning styles.
+- **User Management (`GET /api/admin/users`)**: Paginated user directory with project counts and generation stats.
+- **Credit Adjustment (`POST /api/admin/users/{id}/credits`)**: Manual administrative balance adjustment with required audit reason and automatic `AuditLog` persistence.
+- **Status Toggle (`POST /api/admin/users/{id}/toggle-status`)**: Suspends or reactivates user accounts with administrative audit logging.
+
+---
+
+## 6. Automated Testing Verification
+
+The test suite in `TuneAI.Backend.Tests` covers all critical business rules:
+- **`AuthServiceTests`**: Registration, BCrypt password hashing, duplicate email rejection, login verification, token generation.
+- **`ProjectServiceTests`**: User ownership enforcement, cross-user access rejection, file size validation (>30MB rejection), mime-type validation.
+- **`CreditServiceTests`**: Atomic deductions, insufficient balance rejection, duplicate refund prevention, idempotent purchase processing, configurable package retrieval.
+- **`TuningServiceTests`**: End-to-end generation success with image persistence, AI failure simulation with automated credit refund, custom pricing configuration verification.
+- **`AdminServiceTests`**: Analytics aggregation, admin credit adjustments with audit logs, user suspension/reactivation toggling, non-existent user handling.
+- **`tuneai-mobile/test/widget_test.dart`**: Mobile client cold-boot branding and splash lifecycle verification.

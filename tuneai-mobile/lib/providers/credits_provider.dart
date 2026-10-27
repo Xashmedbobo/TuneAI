@@ -59,13 +59,13 @@ class CreditsProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<bool> purchasePackage(CreditPackage package) async {
+  Future<bool> purchasePackage(CreditPackage package, {String paymentProvider = 'Simulated'}) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final newBalance = await _apiService.purchasePackage(package.id);
+      final newBalance = await _apiService.purchasePackage(package.id, paymentProvider: paymentProvider);
       _balance = newBalance;
       await fetchTransactions();
       return true;

@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using TuneAI.Backend.Configuration;
 using TuneAI.Backend.Data;
 using TuneAI.Backend.Data.Entities;
 using TuneAI.Backend.DTOs;
@@ -17,12 +19,20 @@ public class CreditServiceTests
         return new TuneAIDbContext(options);
     }
 
+    private CreditService CreateService(TuneAIDbContext db, CreditPricingOptions? pricing = null)
+    {
+        return new CreditService(
+            db,
+            Options.Create(pricing ?? new CreditPricingOptions()),
+            NullLogger<CreditService>.Instance);
+    }
+
     [Fact]
     public async Task DeductCreditsAtomic_WithSufficientBalance_DeductsAndRecordsTransaction()
     {
         // Arrange
         using var db = CreateDbContext();
-        var service = new CreditService(db, NullLogger<CreditService>.Instance);
+        var service = CreateService(db);
 
         var user = new User
         {
@@ -53,7 +63,7 @@ public class CreditServiceTests
     {
         // Arrange
         using var db = CreateDbContext();
-        var service = new CreditService(db, NullLogger<CreditService>.Instance);
+        var service = CreateService(db);
 
         var user = new User
         {
@@ -80,7 +90,7 @@ public class CreditServiceTests
     {
         // Arrange
         using var db = CreateDbContext();
-        var service = new CreditService(db, NullLogger<CreditService>.Instance);
+        var service = CreateService(db);
 
         var requestId = Guid.NewGuid();
         var user = new User
@@ -115,7 +125,7 @@ public class CreditServiceTests
     {
         // Arrange
         using var db = CreateDbContext();
-        var service = new CreditService(db, NullLogger<CreditService>.Instance);
+        var service = CreateService(db);
 
         var user = new User
         {
@@ -141,5 +151,29 @@ public class CreditServiceTests
         var updatedUser = await db.Users.FindAsync(user.Id);
         Assert.Equal(10, updatedUser!.AvailableCredits);
         Assert.Single(db.Purchases);
+    }
+
+    [Fact]
+    public void GetAvailablePackages_ReturnsConfiguredCreditPackages()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var customPricing = new CreditPricingOptions
+        {
+            Packages = new List<CreditPackageConfig>
+            {
+                new() { Id = "custom_promo", Name = "Promo Pack", Credits = 50, Price = 12.50m, Currency = "USD", IsPopular = true }
+            }
+        };
+        var service = CreateService(db, customPricing);
+
+        // Act
+        var packages = service.GetAvailablePackages();
+
+        // Assert
+        Assert.Single(packages);
+        Assert.Equal("custom_promo", packages[0].Id);
+        Assert.Equal(50, packages[0].Credits);
+        Assert.Equal(12.50m, packages[0].Price);
     }
 }

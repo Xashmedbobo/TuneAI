@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/car_project.dart';
 import '../providers/auth_provider.dart';
+import '../providers/credits_provider.dart';
 import '../providers/tuning_provider.dart';
+import '../services/api_service.dart';
 import 'generated_result_screen.dart';
 
 class GenerationProgressScreen extends StatefulWidget {
@@ -39,12 +41,16 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
 
     final result = await tuning.startTuningGeneration(widget.project);
 
-    // Refresh user credits in auth provider
+    // Synchronize authoritative user credits from server in auth & credits providers
     if (mounted) {
+      final creditsProvider = context.read<CreditsProvider>();
       final auth = context.read<AuthProvider>();
-      if (auth.currentUser != null) {
-        auth.updateCreditsLocally(auth.currentUser!.availableCredits - 1);
-      }
+      final apiService = context.read<ApiService>();
+      try {
+        final serverBalance = await apiService.getCreditBalance();
+        auth.updateCreditsLocally(serverBalance);
+        await creditsProvider.fetchBalance();
+      } catch (_) {}
     }
 
     if (!mounted) return;

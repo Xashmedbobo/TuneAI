@@ -38,12 +38,16 @@ public class AdminService : IAdminService
             .Where(p => p.Status == "Completed")
             .SumAsync(p => (decimal?)p.PricePaid, ct) ?? 0m;
 
-        var popularStyles = await _dbContext.GenerationRequests
+        var popularStylesData = await _dbContext.GenerationRequests
             .GroupBy(g => g.Style)
-            .Select(grp => new PopularStyleStatDto(grp.Key, grp.Count()))
+            .Select(grp => new { Style = grp.Key, Count = grp.Count() })
             .OrderByDescending(s => s.Count)
             .Take(10)
             .ToListAsync(ct);
+
+        var popularStyles = popularStylesData
+            .Select(s => new PopularStyleStatDto(s.Style, s.Count))
+            .ToList();
 
         return new AdminAnalyticsDto(
             TotalUsers: totalUsers,

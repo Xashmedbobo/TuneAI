@@ -34,7 +34,7 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
     setState(() => _isProcessing = true);
 
     final credits = context.read<CreditsProvider>();
-    final success = await credits.purchasePackage(_selectedPackage!);
+    final success = await credits.purchasePackage(_selectedPackage!, paymentProvider: _paymentProvider);
 
     if (mounted) {
       setState(() => _isProcessing = false);

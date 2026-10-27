@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using TuneAI.Backend.Configuration;
 using TuneAI.Backend.Data;
 using TuneAI.Backend.Data.Entities;
 using TuneAI.Backend.DTOs;
@@ -11,6 +13,8 @@ public class TuningService : ITuningService
     private readonly TuneAIDbContext _dbContext;
     private readonly IOpenAIService _openAIService;
     private readonly ICreditService _creditService;
+    private readonly CreditPricingOptions _pricingOptions;
+    private readonly OpenAIOptions _openAIOptions;
     private readonly ILogger<TuningService> _logger;
 
     private static readonly List<TuningStyleOptionDto> PredefinedStyles = new()
@@ -31,11 +35,15 @@ public class TuningService : ITuningService
         TuneAIDbContext dbContext,
         IOpenAIService openAIService,
         ICreditService creditService,
+        IOptions<CreditPricingOptions> pricingOptions,
+        IOptions<OpenAIOptions> openAIOptions,
         ILogger<TuningService> logger)
     {
         _dbContext = dbContext;
         _openAIService = openAIService;
         _creditService = creditService;
+        _pricingOptions = pricingOptions?.Value ?? new CreditPricingOptions();
+        _openAIOptions = openAIOptions?.Value ?? new OpenAIOptions();
         _logger = logger;
     }
 
@@ -60,7 +68,7 @@ public class TuningService : ITuningService
             throw new KeyNotFoundException($"Project '{dto.CarProjectId}' was not found or access is denied.");
         }
 
-        const int creditsCost = 1;
+        var creditsCost = _pricingOptions.GenerationCostCredits > 0 ? _pricingOptions.GenerationCostCredits : 1;
 
         // 2. Concurrency-safe atomic credit deduction
         var deducted = await _creditService.DeductCreditsAtomicAsync(
@@ -78,6 +86,9 @@ public class TuningService : ITuningService
         // 3. Determine request mode: Image-to-Image (if source photo exists) or Text-to-Image
         bool hasOriginalImage = project.OriginalImageData != null && project.OriginalImageData.Length > 0;
         var requestMode = hasOriginalImage ? "ImageToImageEdit" : "TextToImagePrompt";
+        var openAiModel = !string.IsNullOrWhiteSpace(_openAIOptions.DefaultModel)
+            ? _openAIOptions.DefaultModel
+            : "gpt-image-2.5-sunburst";
 
         var genRequest = new GenerationRequest
         {
@@ -89,7 +100,7 @@ public class TuningService : ITuningService
             Resolution = dto.Resolution ?? "1024x1024",
             RequestMode = requestMode,
             Status = "Processing",
-            OpenAiModel = "gpt-image-2.5-sunburst",
+            OpenAiModel = openAiModel,
             CreditsCost = creditsCost,
             CreatedAtUtc = DateTime.UtcNow
         };

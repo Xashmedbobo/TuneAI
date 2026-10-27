@@ -63,6 +63,9 @@ public class OpenAIService : IOpenAIService
         // 4. Size parameter
         form.Add(new StringContent(size, Encoding.UTF8), "size");
 
+        // 5. Response format (request base64 to avoid temporary URL expiration and extra downloads)
+        form.Add(new StringContent("b64_json", Encoding.UTF8), "response_format");
+
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = form
@@ -96,7 +99,8 @@ public class OpenAIService : IOpenAIService
             prompt = request.Prompt,
             n = 1,
             size = request.Size ?? _options.DefaultSize,
-            quality = request.Quality ?? _options.DefaultQuality
+            quality = request.Quality ?? _options.DefaultQuality,
+            response_format = "b64_json"
         };
 
         var json = JsonSerializer.Serialize(payload);

@@ -13,7 +13,7 @@ import '../models/user.dart';
 import 'auth_storage.dart';
 
 class ApiService {
-  final String baseUrl;
+  String baseUrl;
   final http.Client _client = http.Client();
 
   ApiService({String? baseUrl})
@@ -21,6 +21,12 @@ class ApiService {
             (!kIsWeb && Platform.isAndroid
                 ? TuneAIConstants.defaultAndroidApiBaseUrl
                 : TuneAIConstants.defaultLocalApiBaseUrl);
+
+  void updateBaseUrl(String newUrl) {
+    if (newUrl.isNotEmpty) {
+      baseUrl = newUrl.endsWith('/') ? newUrl.substring(0, newUrl.length - 1) : newUrl;
+    }
+  }
 
   Uri _uri(String path, [Map<String, dynamic>? queryParameters]) {
     final cleanPath = path.startsWith('/') ? path.substring(1) : path;
@@ -44,6 +50,15 @@ class ApiService {
 
   String getProjectImageUrl(String projectId) => '$baseUrl/carprojects/$projectId/image';
   String getGeneratedImageUrl(String imageId) => '$baseUrl/tuning/images/$imageId';
+
+  Future<Uint8List> downloadImageBytes(String url) async {
+    final uri = Uri.parse(url);
+    final response = await _client.get(uri, headers: await _headers());
+    if (response.statusCode == 200) {
+      return response.bodyBytes;
+    }
+    throw Exception('Failed to download image (HTTP ${response.statusCode})');
+  }
 
   // --- 1. AUTHENTICATION ---
   Future<Map<String, dynamic>> register(String email, String password, String displayName) async {

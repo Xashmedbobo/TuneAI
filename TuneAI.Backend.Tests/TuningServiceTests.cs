@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using TuneAI.Backend.Configuration;
 using TuneAI.Backend.Data;
 using TuneAI.Backend.Data.Entities;
 using TuneAI.Backend.DTOs;
@@ -62,14 +64,25 @@ public class TuningServiceTests
         return new TuneAIDbContext(options);
     }
 
+    private TuningService CreateTuningService(
+        TuneAIDbContext db,
+        IOpenAIService aiService,
+        CreditPricingOptions? pricing = null,
+        OpenAIOptions? openAi = null)
+    {
+        var pricingOpts = Options.Create(pricing ?? new CreditPricingOptions());
+        var openAiOpts = Options.Create(openAi ?? new OpenAIOptions());
+        var creditService = new CreditService(db, pricingOpts, NullLogger<CreditService>.Instance);
+        return new TuningService(db, aiService, creditService, pricingOpts, openAiOpts, NullLogger<TuningService>.Instance);
+    }
+
     [Fact]
     public async Task CreateGenerationRequest_WhenAISucceeds_CompletesRequest_AndSavesImage()
     {
         // Arrange
         using var db = CreateDbContext();
         var fakeAi = new FakeOpenAIService { ShouldSucceed = true };
-        var creditService = new CreditService(db, NullLogger<CreditService>.Instance);
-        var tuningService = new TuningService(db, fakeAi, creditService, NullLogger<TuningService>.Instance);
+        var tuningService = CreateTuningService(db, fakeAi);
 
         var user = new User { Email = "u@tuneai.app", DisplayName = "Tuner", PasswordHash = "h", AvailableCredits = 5 };
         db.Users.Add(user);
@@ -109,8 +122,7 @@ public class TuningServiceTests
         // Arrange
         using var db = CreateDbContext();
         var fakeAi = new FakeOpenAIService { ShouldSucceed = false, ErrorCodeToReturn = "content_policy_violation" };
-        var creditService = new CreditService(db, NullLogger<CreditService>.Instance);
-        var tuningService = new TuningService(db, fakeAi, creditService, NullLogger<TuningService>.Instance);
+        var tuningService = CreateTuningService(db, fakeAi);
 
         var user = new User { Email = "fail@tuneai.app", DisplayName = "Tuner", PasswordHash = "h", AvailableCredits = 3 };
         db.Users.Add(user);
@@ -141,5 +153,40 @@ public class TuningServiceTests
         // Assert user was refunded back to original balance 3
         var userAfter = await db.Users.FindAsync(user.Id);
         Assert.Equal(3, userAfter!.AvailableCredits);
+    }
+
+    [Fact]
+    public async Task CreateGenerationRequest_WithCustomPricingConfig_DeductsConfiguredCost()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var fakeAi = new FakeOpenAIService { ShouldSucceed = true };
+        var customPricing = new CreditPricingOptions { GenerationCostCredits = 2 };
+        var tuningService = CreateTuningService(db, fakeAi, pricing: customPricing);
+
+        var user = new User { Email = "custom@tuneai.app", DisplayName = "Tuner", PasswordHash = "h", AvailableCredits = 10 };
+        db.Users.Add(user);
+
+        var project = new CarProject
+        {
+            UserId = user.Id,
+            Title = "Project S15",
+            Make = "Nissan",
+            Model = "Silvia",
+            OriginalImageData = new byte[] { 1, 2 }
+        };
+        db.CarProjects.Add(project);
+        await db.SaveChangesAsync();
+
+        var requestDto = new CreateTuningRequestDto(project.Id, "JDM aero kit", "JDM Midnight", "Widebody", "1024x1024");
+
+        // Act
+        var result = await tuningService.CreateGenerationRequestAsync(user.Id, requestDto);
+
+        // Assert: 2 credits deducted according to configured pricing
+        Assert.NotNull(result);
+        var userAfter = await db.Users.FindAsync(user.Id);
+        Assert.Equal(8, userAfter!.AvailableCredits);
+        Assert.Equal(2, result.CreditsCost);
     }
 }

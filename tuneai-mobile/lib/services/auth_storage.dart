@@ -7,6 +7,7 @@ class AuthStorage {
   static const String _keyRefreshToken = 'tuneai_refresh_token';
   static const String _keyUser = 'tuneai_current_user';
   static const String _keyOnboardingCompleted = 'tuneai_onboarding_completed';
+  static const String _keyCustomApiBaseUrl = 'tuneai_custom_api_base_url';
 
   static Future<void> saveAuthData({
     required String accessToken,
@@ -53,6 +54,16 @@ class AuthStorage {
   static Future<void> setOnboardingCompleted() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyOnboardingCompleted, true);
+  }
+
+  static Future<String?> getCustomApiBaseUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyCustomApiBaseUrl);
+  }
+
+  static Future<void> setCustomApiBaseUrl(String url) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyCustomApiBaseUrl, url);
   }
 
   static Future<void> clearAuthData() async {

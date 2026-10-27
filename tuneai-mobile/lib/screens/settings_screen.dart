@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
 import '../services/api_service.dart';
+import '../services/auth_storage.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -21,13 +22,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     final api = context.read<ApiService>();
     _apiController = TextEditingController(text: api.baseUrl);
-    _checkServerHealth();
+    AuthStorage.getCustomApiBaseUrl().then((saved) {
+      if (saved != null && saved.isNotEmpty && mounted) {
+        _apiController.text = saved;
+        api.updateBaseUrl(saved);
+      }
+      _checkServerHealth();
+    });
   }
 
   @override
   void dispose() {
     _apiController.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveCustomUrl() async {
+    final newUrl = _apiController.text.trim();
+    if (newUrl.isEmpty) return;
+
+    final api = context.read<ApiService>();
+    api.updateBaseUrl(newUrl);
+    await AuthStorage.setCustomApiBaseUrl(newUrl);
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Saved custom API URL: ${api.baseUrl}'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      _checkServerHealth();
+    }
   }
 
   Future<void> _checkServerHealth() async {
@@ -78,7 +104,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: _isChecking
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: TuneAITheme.accentCyan))
                       : const Icon(Icons.network_check, size: 18),
-                  label: const Text('TEST API HEALTH'),
+                  label: const Text('TEST HEALTH'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _saveCustomUrl,
+                  icon: const Icon(Icons.save, size: 18),
+                  label: const Text('SAVE & APPLY'),
                 ),
               ),
             ],

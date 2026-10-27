@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using TuneAI.Backend.Configuration;
 using TuneAI.Backend.Data;
 using TuneAI.Backend.Data.Entities;
 using TuneAI.Backend.DTOs;
@@ -9,18 +11,23 @@ namespace TuneAI.Backend.Services.Implementations;
 public class CreditService : ICreditService
 {
     private readonly TuneAIDbContext _dbContext;
+    private readonly CreditPricingOptions _pricingOptions;
     private readonly ILogger<CreditService> _logger;
 
-    private static readonly List<CreditPackageDto> Packages = new()
+    private static readonly List<CreditPackageDto> DefaultPackages = new()
     {
         new CreditPackageDto("pack_starter", "Starter Pack", 10, 4.99m, "USD", false),
         new CreditPackageDto("pack_tuner_pro", "Tuner Pro", 30, 9.99m, "USD", true),
         new CreditPackageDto("pack_garage_master", "Garage Master", 100, 24.99m, "USD", false)
     };
 
-    public CreditService(TuneAIDbContext dbContext, ILogger<CreditService> logger)
+    public CreditService(
+        TuneAIDbContext dbContext,
+        IOptions<CreditPricingOptions> pricingOptions,
+        ILogger<CreditService> logger)
     {
         _dbContext = dbContext;
+        _pricingOptions = pricingOptions?.Value ?? new CreditPricingOptions();
         _logger = logger;
     }
 
@@ -174,14 +181,25 @@ public class CreditService : ICreditService
         return true;
     }
 
-    public List<CreditPackageDto> GetAvailablePackages() => Packages;
+    public List<CreditPackageDto> GetAvailablePackages()
+    {
+        if (_pricingOptions.Packages != null && _pricingOptions.Packages.Count > 0)
+        {
+            return _pricingOptions.Packages
+                .Select(p => new CreditPackageDto(p.Id, p.Name, p.Credits, p.Price, p.Currency, p.IsPopular))
+                .ToList();
+        }
+
+        return DefaultPackages;
+    }
 
     public async Task<PurchaseResultDto> ProcessPurchaseAsync(
         Guid userId,
         PurchaseCreditsRequestDto dto,
         CancellationToken ct = default)
     {
-        var package = Packages.FirstOrDefault(p => p.Id == dto.PackageId);
+        var packages = GetAvailablePackages();
+        var package = packages.FirstOrDefault(p => p.Id == dto.PackageId);
         if (package == null)
         {
             throw new ArgumentException($"Invalid package ID '{dto.PackageId}'.");

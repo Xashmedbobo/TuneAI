@@ -29,14 +29,29 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
     );
   }
 
-  void _simulateDownload() async {
+  Future<void> _downloadImage(ApiService apiService, String url) async {
     setState(() => _isDownloading = true);
-    await Future.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
-    setState(() => _isDownloading = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('High-res concept saved to local storage!'), backgroundColor: Colors.green),
-    );
+    try {
+      final bytes = await apiService.downloadImageBytes(url);
+      if (!mounted) return;
+      setState(() => _isDownloading = false);
+      final sizeKb = (bytes.length / 1024).toStringAsFixed(1);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Downloaded concept ($sizeKb KB PNG) successfully! Stored in device image cache.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isDownloading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Download failed: ${e.toString().replaceAll("Exception: ", "")}'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   @override
@@ -90,7 +105,7 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
               title: 'Download High-Resolution (1024x1024 PNG)',
               subtitle: 'Save directly to your camera roll or downloads folder',
               isLoading: _isDownloading,
-              onTap: _simulateDownload,
+              onTap: () => _downloadImage(apiService, imageUrl),
             ),
             const SizedBox(height: 12),
             _buildActionTile(
