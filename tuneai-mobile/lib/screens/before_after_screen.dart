@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/car_project.dart';
 import '../services/api_service.dart';
+import '../widgets/authenticated_image.dart';
 
 class BeforeAfterScreen extends StatefulWidget {
   final CarProject project;
@@ -77,15 +78,11 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
                     fit: StackFit.expand,
                     children: [
                       // Image Display
-                      Image.network(
-                        _showAfter ? generatedUrl : originalUrl,
+                      AuthenticatedImage(
+                        key: ValueKey(_showAfter ? 'after_$generatedUrl' : 'before_$originalUrl'),
+                        imageUrl: _showAfter ? generatedUrl : originalUrl,
                         fit: BoxFit.cover,
-                        errorBuilder: (c, e, s) => Center(
-                          child: Text(
-                            _showAfter ? 'AI Tuned Concept' : 'Original Stock Vehicle',
-                            style: const TextStyle(color: TuneAITheme.textSecondary),
-                          ),
-                        ),
+                        fallbackLabel: _showAfter ? 'AI Tuned Concept' : 'Original Stock Vehicle',
                       ),
                       Positioned(
                         left: 16,

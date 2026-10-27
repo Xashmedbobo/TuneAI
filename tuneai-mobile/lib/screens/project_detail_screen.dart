@@ -4,6 +4,7 @@ import '../core/theme.dart';
 import '../models/car_project.dart';
 import '../providers/garage_provider.dart';
 import '../services/api_service.dart';
+import '../widgets/authenticated_image.dart';
 import 'image_picker_screen.dart';
 import 'tuning_studio_screen.dart';
 
@@ -118,12 +119,10 @@ class ProjectDetailScreen extends StatelessWidget {
               width: double.infinity,
               color: TuneAITheme.surfaceElevated,
               child: currentProject.hasOriginalImage
-                  ? Image.network(
-                      apiService.getProjectImageUrl(currentProject.id),
+                  ? AuthenticatedImage(
+                      imageUrl: apiService.getProjectImageUrl(currentProject.id),
                       fit: BoxFit.cover,
-                      errorBuilder: (c, e, s) => const Center(
-                        child: Icon(Icons.directions_car, size: 54, color: TuneAITheme.textSecondary),
-                      ),
+                      fallbackLabel: 'Stock Photo',
                     )
                   : Center(
                       child: OutlinedButton.icon(

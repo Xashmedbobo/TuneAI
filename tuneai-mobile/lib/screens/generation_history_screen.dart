@@ -6,6 +6,7 @@ import '../models/generation_request.dart';
 import '../providers/garage_provider.dart';
 import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
+import '../widgets/authenticated_image.dart';
 import 'generated_result_screen.dart';
 
 class GenerationHistoryScreen extends StatefulWidget {
@@ -93,13 +94,12 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
             borderRadius: BorderRadius.circular(8),
           ),
           child: hasImage
-              ? ClipRRect(
+              ? AuthenticatedImage(
+                  imageUrl: apiService.getGeneratedImageUrl(imageId!),
+                  fit: BoxFit.cover,
                   borderRadius: BorderRadius.circular(8),
-                  child: Image.network(
-                    apiService.getGeneratedImageUrl(imageId!),
-                    fit: BoxFit.cover,
-                    errorBuilder: (c, e, s) => const Icon(Icons.auto_awesome, color: TuneAITheme.accentCyan),
-                  ),
+                  fallbackIcon: Icons.auto_awesome,
+                  fallbackLabel: 'Concept',
                 )
               : Icon(
                   item.isFailed ? Icons.error_outline : Icons.pending_outlined,

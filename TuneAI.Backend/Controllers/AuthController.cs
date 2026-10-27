@@ -90,6 +90,15 @@ public class AuthController : ControllerBase
     }
 
     [Authorize]
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout(CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        await _authService.RevokeRefreshTokenAsync(userId, ct);
+        return Ok(new { message = "Logged out successfully. Refresh token invalidated." });
+    }
+
+    [Authorize]
     [HttpGet("profile")]
     public async Task<ActionResult<UserProfileDto>> GetProfile(CancellationToken ct)
     {

@@ -130,6 +130,9 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    try {
+      await _apiService.logout();
+    } catch (_) {}
     await AuthStorage.clearAuthData();
     _apiService.setAuthToken(null);
     _currentUser = null;

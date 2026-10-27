@@ -220,6 +220,23 @@ public class AuthService : IAuthService
         return true;
     }
 
+    public async Task<bool> RevokeRefreshTokenAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user == null)
+        {
+            return false;
+        }
+
+        user.RefreshToken = null;
+        user.RefreshTokenExpiryUtc = null;
+        user.UpdatedAtUtc = DateTime.UtcNow;
+
+        await _dbContext.SaveChangesAsync(ct);
+        _logger.LogInformation("Revoked refresh token for user {UserId}", userId);
+        return true;
+    }
+
     private (string token, int expiresInSeconds) GenerateAccessToken(User user)
     {
         var tokenHandler = new JwtSecurityTokenHandler();

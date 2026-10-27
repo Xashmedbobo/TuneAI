@@ -5,6 +5,7 @@ import '../models/car_project.dart';
 import '../providers/auth_provider.dart';
 import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
+import '../widgets/authenticated_image.dart';
 import 'generation_progress_screen.dart';
 import 'image_picker_screen.dart';
 import 'prompt_input_screen.dart';
@@ -58,10 +59,10 @@ class TuningStudioScreen extends StatelessWidget {
                         width: double.infinity,
                         color: TuneAITheme.surfaceElevated,
                         child: project.hasOriginalImage
-                            ? Image.network(
-                                apiService.getProjectImageUrl(project.id),
+                            ? AuthenticatedImage(
+                                imageUrl: apiService.getProjectImageUrl(project.id),
                                 fit: BoxFit.cover,
-                                errorBuilder: (c, e, s) => _buildPlaceholderVehicle(),
+                                fallbackLabel: 'Vehicle Preview',
                               )
                             : _buildPlaceholderVehicle(),
                       ),

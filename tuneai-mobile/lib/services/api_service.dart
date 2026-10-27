@@ -23,6 +23,8 @@ class ApiService {
                 ? TuneAIConstants.defaultAndroidApiBaseUrl
                 : TuneAIConstants.defaultLocalApiBaseUrl);
 
+  String? get cachedToken => _cachedToken;
+
   void setAuthToken(String? token) {
     _cachedToken = token;
   }
@@ -54,19 +56,8 @@ class ApiService {
     return headers;
   }
 
-  String getProjectImageUrl(String projectId) {
-    final base = '$baseUrl/carprojects/$projectId/image';
-    return _cachedToken != null && _cachedToken!.isNotEmpty
-        ? '$base?access_token=$_cachedToken'
-        : base;
-  }
-
-  String getGeneratedImageUrl(String imageId) {
-    final base = '$baseUrl/tuning/images/$imageId';
-    return _cachedToken != null && _cachedToken!.isNotEmpty
-        ? '$base?access_token=$_cachedToken'
-        : base;
-  }
+  String getProjectImageUrl(String projectId) => '$baseUrl/carprojects/$projectId/image';
+  String getGeneratedImageUrl(String imageId) => '$baseUrl/tuning/images/$imageId';
 
   Future<Uint8List> downloadImageBytes(String url) async {
     final uri = Uri.parse(url);
@@ -75,6 +66,18 @@ class ApiService {
       return response.bodyBytes;
     }
     throw Exception('Failed to download image (HTTP ${response.statusCode})');
+  }
+
+  Future<bool> logout() async {
+    try {
+      final response = await _client.post(
+        _uri('auth/logout'),
+        headers: await _headers(),
+      );
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
   }
 
   // --- 1. AUTHENTICATION ---

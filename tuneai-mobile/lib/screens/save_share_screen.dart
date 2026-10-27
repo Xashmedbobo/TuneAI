@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/car_project.dart';
 import '../services/api_service.dart';
+import '../widgets/authenticated_image.dart';
 
 class SaveShareScreen extends StatefulWidget {
   final CarProject project;
@@ -78,12 +79,10 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(15),
-                child: Image.network(
-                  imageUrl,
+                child: AuthenticatedImage(
+                  imageUrl: imageUrl,
                   fit: BoxFit.cover,
-                  errorBuilder: (c, e, s) => const Center(
-                    child: Icon(Icons.image, size: 48, color: TuneAITheme.textSecondary),
-                  ),
+                  fallbackLabel: 'Concept Art',
                 ),
               ),
             ),

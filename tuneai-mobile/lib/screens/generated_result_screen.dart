@@ -5,6 +5,7 @@ import '../models/car_project.dart';
 import '../models/generation_request.dart';
 import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
+import '../widgets/authenticated_image.dart';
 import 'before_after_screen.dart';
 import 'save_share_screen.dart';
 
@@ -65,30 +66,11 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
               height: 380,
               width: double.infinity,
               color: TuneAITheme.surfaceElevated,
-              child: Image.network(
-                imageUrl,
+              child: AuthenticatedImage(
+                imageUrl: imageUrl,
                 fit: BoxFit.cover,
-                loadingBuilder: (ctx, child, progress) {
-                  if (progress == null) return child;
-                  return Center(
-                    child: CircularProgressIndicator(
-                      color: TuneAITheme.accentCyan,
-                      value: progress.expectedTotalBytes != null
-                          ? progress.cumulativeBytesLoaded / progress.expectedTotalBytes!
-                          : null,
-                    ),
-                  );
-                },
-                errorBuilder: (c, e, s) => const Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.broken_image_outlined, size: 48, color: TuneAITheme.textSecondary),
-                      SizedBox(height: 8),
-                      Text('Image rendered and saved in SQL Server', style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 12)),
-                    ],
-                  ),
-                ),
+                fallbackLabel: 'AI Concept Render',
+                fallbackIcon: Icons.auto_awesome,
               ),
             ),
             Padding(

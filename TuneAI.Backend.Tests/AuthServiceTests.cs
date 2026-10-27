@@ -139,4 +139,44 @@ public class AuthServiceTests
             service.SetupInitialAdminAsync(request));
         Assert.Contains("at least 10 characters", ex.Message);
     }
+
+    [Fact]
+    public async Task RefreshToken_WithValidToken_RotatesRefreshToken_AndIssuesNewAccessToken()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var service = CreateAuthService(db);
+        var reg = await service.RegisterAsync(new RegisterRequestDto("rot@tuneai.app", "Password123!", "Rotator"));
+        var initialRefreshToken = reg.RefreshToken;
+
+        // Act
+        var refreshResult = await service.RefreshTokenAsync(initialRefreshToken);
+
+        // Assert
+        Assert.NotNull(refreshResult);
+        Assert.NotEmpty(refreshResult.AccessToken);
+        Assert.NotEqual(initialRefreshToken, refreshResult.RefreshToken);
+
+        // Prior refresh token must be invalidated
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.RefreshTokenAsync(initialRefreshToken));
+    }
+
+    [Fact]
+    public async Task RevokeRefreshToken_InvalidatesToken_SoRefreshFails()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var service = CreateAuthService(db);
+        var reg = await service.RegisterAsync(new RegisterRequestDto("logout@tuneai.app", "Password123!", "LogoutUser"));
+
+        // Act: Logout / Revoke
+        var user = await db.Users.FirstAsync(u => u.Email == "logout@tuneai.app");
+        var revoked = await service.RevokeRefreshTokenAsync(user.Id);
+        Assert.True(revoked);
+
+        // Assert: Subsequent refresh fails
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.RefreshTokenAsync(reg.RefreshToken));
+    }
 }

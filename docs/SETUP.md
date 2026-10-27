@@ -32,13 +32,22 @@ This guide details how to configure, run, and test the complete TuneAI multi-pla
    # Run Performance Indexes & Constraints
    sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 02_indexes_and_constraints.sql
 
-   # Run Seed Data (Default Admin, Demo Users, Credit Packages, Initial Projects)
+   # Run Seed Data (Local Development ONLY - creates dev@tuneai.local)
    sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 03_seed_data.sql
    ```
 
-Default Seed Accounts:
-- **Admin**: `admin@tuneai.com` / `AdminSecretPass123!` (Role: `Admin`, Credits: 500)
-- **Member**: `user@tuneai.com` / `UserSecretPass123!` (Role: `Member`, Credits: 50)
+### Initial Administrator Bootstrap
+Production environments start with **zero** hardcoded administrative accounts. To initialize the primary system administrator:
+```powershell
+curl -X POST "http://localhost:5000/api/auth/setup-admin" `
+  -H "Content-Type: application/json" `
+  -d '{"email": "admin@yourcompany.com", "password": "YourStrongPassword123!", "displayName": "System Admin"}'
+```
+> [!IMPORTANT]
+> This endpoint is only active when zero administrators exist. Once the first administrator is created, this endpoint permanently locks to prevent unauthorized privilege escalation.
+
+Local Development Seed Account:
+- **Local Dev Tuner**: `dev@tuneai.local` (Offline development account for testing garage UI)
 
 ---
 
@@ -110,7 +119,25 @@ Default Seed Accounts:
 
 | Component | Command | Expected Output |
 | :--- | :--- | :--- |
-| Backend Compilation | `dotnet build TuneAI.Backend` | Build succeeded (0 errors, 0 warnings) |
-| Backend Test Suite | `dotnet test TuneAI.Backend.Tests` | 14 passed, 0 failed |
-| Mobile Static Analysis | `cd tuneai-mobile; dart analyze` | No issues found! |
+| Backend Compilation | `dotnet build TuneAI.Backend/TuneAI.Backend.csproj` | Build succeeded (0 errors, 0 warnings) |
+| Backend Test Suite | `dotnet test TuneAI.Backend.Tests/TuneAI.Backend.Tests.csproj` | 32 passed, 0 failed |
+| Mobile Static Analysis | `dart analyze tuneai-mobile` | No issues found! |
 | Mobile Test Suite | `cd tuneai-mobile; flutter test` | All tests passed! |
+
+---
+
+## 5. Troubleshooting & FAQ
+
+### 1. Android Emulator cannot connect to localhost (`Connection refused`)
+The Android emulator runs in its own virtual network. To reach the host machine API:
+- Ensure the API Base URL is set to `http://10.0.2.2:5000/api` (this is configured automatically by default in `TuneAIConstants.defaultAndroidApiBaseUrl`).
+- If using a physical Android device over USB, run: `adb reverse tcp:5000 tcp:5000` so `localhost:5000` resolves to your development machine.
+
+### 2. SQL Server LocalDB connection errors
+- Verify that LocalDB instance is running: `sqllocaldb start mssqllocaldb`.
+- If using SQL Server Developer or Express edition, update your connection string: `Server=localhost\SQLEXPRESS;Database=TuneAIDb;Trusted_Connection=True;TrustServerCertificate=True`.
+
+### 3. OpenAI Image Generation returns `API_KEY_MISSING`
+- Configure your OpenAI key locally via user-secrets:
+  `dotnet user-secrets set "OpenAI:ApiKey" "sk-YOUR_KEY" --project TuneAI.Backend`.
+- In the absence of an API key, the UI remains functional, returns a clear error message, and automatically refunds all credits.

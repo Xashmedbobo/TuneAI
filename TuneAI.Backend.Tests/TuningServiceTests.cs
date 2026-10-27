@@ -320,4 +320,53 @@ public class TuningServiceTests
         Assert.NotNull(bytes);
         Assert.Equal("image/png", contentType);
     }
+
+    [Fact]
+    public async Task CreateGenerationRequest_WhenApiKeyMissing_MarksRequestFailed_WithApiKeyMissingCode_AndRefundsCredits()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var fakeAi = new FakeOpenAIService
+        {
+            ShouldSucceed = false,
+            ErrorCodeToReturn = "API_KEY_MISSING",
+            ErrorMessageToReturn = "OpenAI API key is not configured on the server."
+        };
+        var tuningService = CreateTuningService(db, fakeAi);
+
+        var user = new User { Email = "nokey@tuneai.app", DisplayName = "NoKey", PasswordHash = "h", AvailableCredits = 3 };
+        db.Users.Add(user);
+
+        var project = new CarProject
+        {
+            UserId = user.Id,
+            Title = "NoKey Project",
+            Make = "BMW",
+            Model = "M4",
+            OriginalImageData = new byte[] { 1, 2 }
+        };
+        db.CarProjects.Add(project);
+        await db.SaveChangesAsync();
+
+        var requestDto = new CreateTuningRequestDto(project.Id, "Aero tune", "Sport", "Splitter", "1024x1024");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            tuningService.CreateGenerationRequestAsync(user.Id, requestDto));
+
+        Assert.Contains("API_KEY_MISSING", ex.Message);
+
+        var genRequest = await db.GenerationRequests.FirstOrDefaultAsync(r => r.CarProjectId == project.Id);
+        Assert.NotNull(genRequest);
+        Assert.Equal("Failed", genRequest.Status);
+        Assert.Equal("API_KEY_MISSING", genRequest.ErrorCode);
+
+        // Credits must be refunded back to 3
+        var userAfter = await db.Users.FindAsync(user.Id);
+        Assert.Equal(3, userAfter!.AvailableCredits);
+
+        var refundTxn = await db.CreditTransactions.FirstOrDefaultAsync(t => t.TransactionType == "Refund" && t.GenerationRequestId == genRequest.Id);
+        Assert.NotNull(refundTxn);
+        Assert.Equal(1, refundTxn.Amount);
+    }
 }

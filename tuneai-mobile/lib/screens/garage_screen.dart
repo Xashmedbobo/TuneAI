@@ -4,6 +4,7 @@ import '../core/theme.dart';
 import '../models/car_project.dart';
 import '../providers/garage_provider.dart';
 import '../services/api_service.dart';
+import '../widgets/authenticated_image.dart';
 import 'image_picker_screen.dart';
 import 'project_detail_screen.dart';
 import 'tuning_studio_screen.dart';
@@ -208,12 +209,10 @@ class _GarageScreenState extends State<GarageScreen> {
               width: double.infinity,
               color: TuneAITheme.surfaceElevated,
               child: project.hasOriginalImage
-                  ? Image.network(
-                      apiService.getProjectImageUrl(project.id),
+                  ? AuthenticatedImage(
+                      imageUrl: apiService.getProjectImageUrl(project.id),
                       fit: BoxFit.cover,
-                      errorBuilder: (c, e, s) => const Center(
-                        child: Icon(Icons.directions_car, size: 48, color: TuneAITheme.textSecondary),
-                      ),
+                      fallbackLabel: 'Stock Photo',
                     )
                   : const Center(
                       child: Column(
