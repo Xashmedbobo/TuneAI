@@ -48,31 +48,16 @@ public class CarProjectsController : ControllerBase
     }
 
     [HttpGet("{id:guid}/image")]
-    [AllowAnonymous] // Allows image viewing via direct URI or auth token query
-    public async Task<IActionResult> GetProjectImage(Guid id, [FromQuery] Guid? userId, CancellationToken ct)
+    [Authorize]
+    public async Task<IActionResult> GetProjectImage(Guid id, CancellationToken ct)
     {
-        // Try getting userId from claim or from query parameter
-        Guid targetUserId;
-        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!string.IsNullOrEmpty(claim) && Guid.TryParse(claim, out var cid))
-        {
-            targetUserId = cid;
-        }
-        else if (userId.HasValue)
-        {
-            targetUserId = userId.Value;
-        }
-        else
-        {
-            return Unauthorized(new { message = "Authentication or userId query parameter is required to access vehicle image." });
-        }
-
+        var userId = GetCurrentUserId();
         try
         {
-            var (bytes, contentType) = await _projectService.GetOriginalImageAsync(id, targetUserId, ct);
+            var (bytes, contentType) = await _projectService.GetOriginalImageAsync(id, userId, ct);
             if (bytes == null) return NotFound(new { message = "Image not found." });
 
-            Response.Headers.Append("Cache-Control", "public, max-age=86400"); // Cache image 24 hours
+            Response.Headers.Append("Cache-Control", "private, max-age=86400"); // Cache image 24 hours
             return File(bytes, contentType);
         }
         catch (KeyNotFoundException ex)

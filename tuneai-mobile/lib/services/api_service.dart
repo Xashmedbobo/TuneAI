@@ -15,12 +15,17 @@ import 'auth_storage.dart';
 class ApiService {
   String baseUrl;
   final http.Client _client = http.Client();
+  String? _cachedToken;
 
   ApiService({String? baseUrl})
       : baseUrl = baseUrl ??
             (!kIsWeb && Platform.isAndroid
                 ? TuneAIConstants.defaultAndroidApiBaseUrl
                 : TuneAIConstants.defaultLocalApiBaseUrl);
+
+  void setAuthToken(String? token) {
+    _cachedToken = token;
+  }
 
   void updateBaseUrl(String newUrl) {
     if (newUrl.isNotEmpty) {
@@ -40,16 +45,28 @@ class ApiService {
     };
 
     if (needsAuth) {
-      final token = await AuthStorage.getAccessToken();
+      final token = _cachedToken ?? await AuthStorage.getAccessToken();
       if (token != null && token.isNotEmpty) {
+        _cachedToken = token;
         headers['Authorization'] = 'Bearer $token';
       }
     }
     return headers;
   }
 
-  String getProjectImageUrl(String projectId) => '$baseUrl/carprojects/$projectId/image';
-  String getGeneratedImageUrl(String imageId) => '$baseUrl/tuning/images/$imageId';
+  String getProjectImageUrl(String projectId) {
+    final base = '$baseUrl/carprojects/$projectId/image';
+    return _cachedToken != null && _cachedToken!.isNotEmpty
+        ? '$base?access_token=$_cachedToken'
+        : base;
+  }
+
+  String getGeneratedImageUrl(String imageId) {
+    final base = '$baseUrl/tuning/images/$imageId';
+    return _cachedToken != null && _cachedToken!.isNotEmpty
+        ? '$base?access_token=$_cachedToken'
+        : base;
+  }
 
   Future<Uint8List> downloadImageBytes(String url) async {
     final uri = Uri.parse(url);

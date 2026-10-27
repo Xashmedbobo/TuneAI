@@ -62,8 +62,14 @@ public class OpenAIService : IOpenAIService
         // 1. Image binary content
         var imageContent = new ByteArrayContent(request.ImageBytes);
         var mediaType = string.IsNullOrWhiteSpace(request.ImageContentType) ? "image/png" : request.ImageContentType;
+        var fileName = mediaType.ToLowerInvariant() switch
+        {
+            "image/jpeg" or "image/jpg" => "car_source.jpg",
+            "image/webp" => "car_source.webp",
+            _ => "car_source.png"
+        };
         imageContent.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
-        form.Add(imageContent, "image", "car_source.png");
+        form.Add(imageContent, "image", fileName);
 
         // 2. Prompt content
         form.Add(new StringContent(request.Prompt, Encoding.UTF8), "prompt");

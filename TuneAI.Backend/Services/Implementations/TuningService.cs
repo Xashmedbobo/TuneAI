@@ -153,7 +153,7 @@ public class TuningService : ITuningService
                 ), ct);
             }
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is TimeoutException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
             // Upstream HTTP timeout occurred (120s limit reached)
             _logger.LogWarning("OpenAI generation timed out for request {RequestId}.", genRequest.Id);
@@ -161,6 +161,15 @@ public class TuningService : ITuningService
                 IsSuccess: false,
                 ErrorCode: "TIMEOUT",
                 ErrorMessage: "The image generation request timed out after 120 seconds."
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogWarning("Client cancelled the request {RequestId}.", genRequest.Id);
+            aiResult = new OpenAIGenerationResult(
+                IsSuccess: false,
+                ErrorCode: "CANCELLED",
+                ErrorMessage: "The image generation request was cancelled."
             );
         }
         catch (Exception ex)
@@ -182,7 +191,8 @@ public class TuningService : ITuningService
             genRequest.ErrorMessage = sanitizedMsg;
             genRequest.CompletedAtUtc = DateTime.UtcNow;
 
-            await _dbContext.SaveChangesAsync(ct);
+            // Commit failure state using CancellationToken.None so client disconnection never aborts cleanup
+            await _dbContext.SaveChangesAsync(CancellationToken.None);
 
             // Refund credits exactly once
             await _creditService.RefundCreditsAtomicAsync(
@@ -190,7 +200,7 @@ public class TuningService : ITuningService
                 creditsCost,
                 $"Refund for failed generation request {genRequest.Id}: [{genRequest.ErrorCode}]",
                 genRequest.Id,
-                ct);
+                CancellationToken.None);
 
             _logger.LogWarning("Generation request {RequestId} failed with code {ErrorCode}. User refunded.",
                 genRequest.Id, genRequest.ErrorCode);

@@ -93,4 +93,21 @@ public class ProjectServiceTests
         await Assert.ThrowsAsync<ArgumentException>(() =>
             service.SaveOriginalImageAsync(project.Id, userId, validBytes, "application/pdf"));
     }
+
+    [Fact]
+    public async Task GetOriginalImage_WhenUserDoesNotOwnProject_ThrowsKeyNotFoundException()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+
+        var ownerId = Guid.NewGuid();
+        var strangerId = Guid.NewGuid();
+        var project = await service.CreateProjectAsync(ownerId, new CreateCarProjectDto("Owner Car", "Audi", "R8", 2022, null));
+        await service.SaveOriginalImageAsync(project.Id, ownerId, new byte[] { 1, 2, 3 }, "image/png");
+
+        // Act & Assert (stranger should not be able to retrieve owner's vehicle image bytes)
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            service.GetOriginalImageAsync(project.Id, strangerId));
+    }
 }

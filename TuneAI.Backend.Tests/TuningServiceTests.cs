@@ -282,4 +282,42 @@ public class TuningServiceTests
         Assert.NotNull(refundTxn);
         Assert.Equal(1, refundTxn.Amount);
     }
+
+    [Fact]
+    public async Task GetGeneratedImageBinary_WhenStrangerAccesses_ThrowsKeyNotFoundException()
+    {
+        // Arrange
+        using var db = CreateDbContext();
+        var fakeAi = new FakeOpenAIService { ShouldSucceed = true };
+        var tuningService = CreateTuningService(db, fakeAi);
+
+        var owner = new User { Email = "owner@tuneai.app", DisplayName = "Owner", PasswordHash = "h", AvailableCredits = 5 };
+        var stranger = new User { Email = "stranger@tuneai.app", DisplayName = "Stranger", PasswordHash = "h", AvailableCredits = 5 };
+        db.Users.AddRange(owner, stranger);
+
+        var project = new CarProject
+        {
+            UserId = owner.Id,
+            Title = "Owner Project",
+            Make = "Porsche",
+            Model = "911 GT3 RS",
+            OriginalImageData = new byte[] { 1, 2, 3 }
+        };
+        db.CarProjects.Add(project);
+        await db.SaveChangesAsync();
+
+        var requestDto = new CreateTuningRequestDto(project.Id, "Track kit", "Racing", "Wing", "1024x1024");
+        var genResult = await tuningService.CreateGenerationRequestAsync(owner.Id, requestDto);
+
+        var imageId = genResult.GeneratedImageIds.First();
+
+        // Act & Assert (stranger should be denied access to owner's generated image)
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            tuningService.GetGeneratedImageBinaryAsync(imageId, stranger.Id));
+
+        // Owner must succeed
+        var (bytes, contentType) = await tuningService.GetGeneratedImageBinaryAsync(imageId, owner.Id);
+        Assert.NotNull(bytes);
+        Assert.Equal("image/png", contentType);
+    }
 }

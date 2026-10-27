@@ -137,10 +137,10 @@ Protected under `[Authorize(Roles = "Admin")]`:
 
 ## 6. Automated Testing Verification
 
-The test suite in `TuneAI.Backend.Tests` covers all critical business rules (27 passing tests):
+The test suite in `TuneAI.Backend.Tests` covers all critical business rules (29 passing tests):
 - **`AuthServiceTests` (6 tests)**: Registration, BCrypt password hashing, duplicate email rejection, login verification, token generation, initial secure admin bootstrap, weak password rejection, and subsequent bootstrap lockdown.
-- **`ProjectServiceTests` (4 tests)**: User ownership enforcement, cross-user access rejection, file size validation (>30MB rejection), mime-type validation.
+- **`ProjectServiceTests` (5 tests)**: User ownership enforcement, cross-user access rejection, cross-user original image access rejection, file size validation (>30MB rejection), mime-type validation.
 - **`CreditServiceTests` (8 tests)**: Atomic deductions, insufficient balance rejection, duplicate refund prevention (exactly-once), idempotent purchase processing, rejection of simulated purchases in production, rejection of unverified store claims in production, prevention of external transaction ID replay attacks, configurable package retrieval.
-- **`TuningServiceTests` (5 tests)**: End-to-end generation success with image persistence, AI failure simulation with automated credit refund, OpenAI timeout handling with 'TIMEOUT' status and automatic refund, rejection of unsupported AI models before credit deduction, custom pricing configuration verification.
+- **`TuningServiceTests` (6 tests)**: End-to-end generation success with image persistence, cross-user generated image access rejection, AI failure simulation with automated credit refund, OpenAI timeout handling with 'TIMEOUT' status and automatic refund, rejection of unsupported AI models before credit deduction, custom pricing configuration verification.
 - **`AdminServiceTests` (4 tests)**: Analytics aggregation, admin credit adjustments with audit logs, user suspension/reactivation toggling, non-existent user handling.
 - **`tuneai-mobile/test/widget_test.dart`**: Mobile client cold-boot branding and splash lifecycle verification.

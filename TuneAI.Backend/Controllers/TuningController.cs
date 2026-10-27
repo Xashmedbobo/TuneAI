@@ -84,30 +84,16 @@ public class TuningController : ControllerBase
     }
 
     [HttpGet("images/{imageId:guid}")]
-    [AllowAnonymous] // Allows image viewing via direct URI or auth token query
-    public async Task<IActionResult> GetGeneratedImage(Guid imageId, [FromQuery] Guid? userId, CancellationToken ct)
+    [Authorize]
+    public async Task<IActionResult> GetGeneratedImage(Guid imageId, CancellationToken ct)
     {
-        Guid targetUserId;
-        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!string.IsNullOrEmpty(claim) && Guid.TryParse(claim, out var cid))
-        {
-            targetUserId = cid;
-        }
-        else if (userId.HasValue)
-        {
-            targetUserId = userId.Value;
-        }
-        else
-        {
-            return Unauthorized(new { message = "Authentication or userId query parameter is required to access generated image." });
-        }
-
+        var userId = GetCurrentUserId();
         try
         {
-            var (bytes, contentType) = await _tuningService.GetGeneratedImageBinaryAsync(imageId, targetUserId, ct);
+            var (bytes, contentType) = await _tuningService.GetGeneratedImageBinaryAsync(imageId, userId, ct);
             if (bytes == null) return NotFound(new { message = "Generated image not found." });
 
-            Response.Headers.Append("Cache-Control", "public, max-age=604800"); // Cache AI render 7 days
+            Response.Headers.Append("Cache-Control", "private, max-age=604800"); // Cache AI render 7 days
             return File(bytes, contentType);
         }
         catch (KeyNotFoundException ex)

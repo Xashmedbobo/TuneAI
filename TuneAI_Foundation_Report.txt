@@ -17,8 +17,8 @@ manba kodi darajasida to'liq tekshirildi, sinovdan o'tkazildi va tasdiqlandi:
 
 - Backend Avtomatlashtirilgan Testlar:
   * Loyiha: TuneAI.Backend.Tests.csproj (xUnit + EF Core In-Memory)
-  * Testlar soni: 27 ta test (20 ta avvalgi + 7 ta yangi xavfsizlik/AI testlari)
-  * Natija: BARCHA 27 TA TEST MUVAFFAQIYATLI O'TDI (0 ta xato, 0 ta qoldirilgan)
+  * Testlar soni: 29 ta test (27 ta avvalgi + 2 ta yangi rasm avtorizatsiyasi va himoya testlari)
+  * Natija: BARCHA 29 TA TEST MUVAFFAQIYATLI O'TDI (0 ta xato, 0 ta qoldirilgan)
   * Test qamrovi:
     1. AuthServiceTests (6 test):
        - BCrypt parollarni xeshlash va ro'yxatdan o'tish (10 bonus kredit).
@@ -27,9 +27,10 @@ manba kodi darajasida to'liq tekshirildi, sinovdan o'tkazildi va tasdiqlandi:
        - Noto'g'ri parol kiritilganda UnauthorizedAccessException berish.
        - Xavfsiz dastlabki admin yaratish (SetupInitialAdminAsync) va takroriy urinishlarni bloklash.
        - Kuchsiz admin parolini (<10 belgi) rad etish.
-    2. ProjectServiceTests (4 test):
+    2. ProjectServiceTests (5 test):
        - Foydalanuvchi ma'lumotlari izolyatsiyasi (Cross-user isolation).
        - Boshqa birovning avtomobil loyihasini o'chirish/ko'rishni rad etish.
+       - Boshqa birovning avtomobili original rasmini olishni rad etish (Cross-user image authorization).
        - 30MB dan katta fayllarni rad etish.
        - Noto'g'ri rasm MIME turlarini rad etish va haqiqiy baytlarni SQL Server VARBINARY(MAX) ga saqlash.
     3. CreditServiceTests (8 test):
@@ -40,8 +41,9 @@ manba kodi darajasida to'liq tekshirildi, sinovdan o'tkazildi va tasdiqlandi:
        - Production rejimida server tekshiruvisiz do'kon xaridlarini (GooglePlayBilling/AppleInAppPurchase) rad etish.
        - Takroriy tashqi tranzaksiya ID (ExternalTransactionId) orqali kiber-hujumlarni (replay attacks) oldini olish.
        - Sozlanuvchi kredit paketlarini olish.
-    4. TuningServiceTests (5 test):
+    4. TuningServiceTests (6 test):
        - OpenAI orqali avtomobil rasmini muvaffaqiyatli tahrirlash va SQL Serverga saqlash.
+       - Boshqa birovning generatsiya qilingan rasmini olishni rad etish (Cross-user generated image authorization).
        - OpenAI xatosi yuz berganda so'rovni 'Failed' qilish va kreditni darhol foydalanuvchiga qaytarish.
        - OpenAI timeout (120 soniya) yuz berganda so'rovni 'Failed' qilish, 'TIMEOUT' xato kodini yozish va kreditni qaytarish.
        - Noto'g'ri yoki qo'llab-quvvatlanmaydigan AI modeli tanlanganda kredit yechmasdan xatolik berish.

@@ -25,6 +25,7 @@ class AuthProvider extends ChangeNotifier {
     final savedUser = await AuthStorage.getUser();
 
     if (token != null && savedUser != null) {
+      _apiService.setAuthToken(token);
       _currentUser = savedUser;
       _status = AuthStatus.authenticated;
       notifyListeners();
@@ -36,6 +37,7 @@ class AuthProvider extends ChangeNotifier {
         notifyListeners();
       } catch (_) {}
     } else {
+      _apiService.setAuthToken(null);
       _status = AuthStatus.unauthenticated;
       notifyListeners();
     }
@@ -58,6 +60,7 @@ class AuthProvider extends ChangeNotifier {
         user: user,
       );
 
+      _apiService.setAuthToken(accessToken);
       _currentUser = user;
       _status = AuthStatus.authenticated;
       notifyListeners();
@@ -87,6 +90,7 @@ class AuthProvider extends ChangeNotifier {
         user: user,
       );
 
+      _apiService.setAuthToken(accessToken);
       _currentUser = user;
       _status = AuthStatus.authenticated;
       notifyListeners();
@@ -127,6 +131,7 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> logout() async {
     await AuthStorage.clearAuthData();
+    _apiService.setAuthToken(null);
     _currentUser = null;
     _status = AuthStatus.unauthenticated;
     notifyListeners();
