@@ -96,6 +96,11 @@ ehthumbs.db
 !.vscode/launch.json
 !.vscode/extensions.json
 
+# --- Local publish / IIS deploy artifacts ---
+publish/
+_bcrypt_tmp/
+**/android/build_log_*.txt
+
 # --- AI Assistant metadata & Scratch ---
 .gemini/
 .cursor/

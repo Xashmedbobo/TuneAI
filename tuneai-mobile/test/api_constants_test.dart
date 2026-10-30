@@ -4,9 +4,10 @@ import 'package:tuneai_mobile/services/api_service.dart';
 
 void main() {
   test('default API base URLs target port 5000 without embedding tokens', () {
-    // 127.0.0.1 supports physical Android over `adb reverse tcp:5000 tcp:5000`.
+    // Emulator uses 10.0.2.2; Windows/desktop uses 127.0.0.1.
+    // Physical Android over USB: adb reverse + Settings URL 127.0.0.1.
     expect(TuneAIConstants.defaultLocalApiBaseUrl, 'http://127.0.0.1:5000/api');
-    expect(TuneAIConstants.defaultAndroidApiBaseUrl, 'http://127.0.0.1:5000/api');
+    expect(TuneAIConstants.defaultAndroidApiBaseUrl, 'http://10.0.2.2:5000/api');
     expect(TuneAIConstants.defaultLocalApiBaseUrl.contains('access_token'), isFalse);
     expect(TuneAIConstants.defaultAndroidApiBaseUrl.startsWith('http://'), isTrue);
   });

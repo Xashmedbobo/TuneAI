@@ -54,9 +54,30 @@ sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 04_unique_purchase_and_refund_
 ```
 
 Local Development Seed Account:
-- **Local Dev Tuner**: `dev@tuneai.local` (Offline development account for testing garage UI)
+- **Local Dev Tuner**: `dev@tuneai.local` / `Admin123!` (Offline development account for testing garage UI)
+- Without an OpenAI API key, Development uses a local mock image (`OpenAI:UseLocalMockWhenApiKeyMissing`) so generate/credit flows still work end-to-end.
 
 ---
+
+## 2b. IIS hosting (local Windows)
+
+Prerequisites: IIS enabled + [ASP.NET Core Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/8.0) (AspNetCoreModuleV2).
+
+Publish and create/update the IIS site (run **elevated** PowerShell):
+
+```powershell
+cd D:\MYOFFICE\TuneAI
+.\deploy-iis.ps1
+```
+
+Defaults:
+- Site name: `TuneAI`
+- Port: `8080`
+- Physical path: `D:\MYOFFICE\TuneAI\publish\iis`
+- SQL: `localhost\SQLEXPRESS01` / `TuneAIDb` (IIS does not use LocalDB — LocalDB is per-user)
+- URL: `http://localhost:8080/swagger`
+- Mobile API base: `http://127.0.0.1:8080/api`
+- Login: `dev@tuneai.local` / `Admin123!`
 
 ## 2. Backend API Setup (`TuneAI.Backend`)
 

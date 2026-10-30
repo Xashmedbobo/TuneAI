@@ -27,7 +27,8 @@ BEGIN
         @DemoUserId,
         N'dev@tuneai.local',
         N'Local Dev Tuner',
-        N'$2a$11$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
+        -- Password for local login: Admin123!  (BCrypt)
+        N'$2a$11$wz5adj6LbZUD5SgjWVuDIuwrILyNrntpBlE0b6lmC0UAPzN3CEpDS',
         N'User',
         15,
         1

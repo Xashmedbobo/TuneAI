@@ -34,6 +34,15 @@ public class OpenAIService : IOpenAIService
     {
         if (string.IsNullOrWhiteSpace(_options.ApiKey))
         {
+            if (_options.UseLocalMockWhenApiKeyMissing)
+            {
+                return await CreateLocalMockResultAsync(
+                    request.ImageBytes,
+                    request.Prompt,
+                    "Image-to-Image Edits (local mock)",
+                    cancellationToken);
+            }
+
             _logger.LogError("OpenAI API key is missing or not configured.");
             return new OpenAIGenerationResult(
                 IsSuccess: false,
@@ -101,6 +110,18 @@ public class OpenAIService : IOpenAIService
     {
         if (string.IsNullOrWhiteSpace(_options.ApiKey))
         {
+            if (_options.UseLocalMockWhenApiKeyMissing)
+            {
+                // Minimal 1x1 PNG when no source photo exists for local Development.
+                var placeholderPng = Convert.FromBase64String(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO5nN9kAAAAASUVORK5CYII=");
+                return await CreateLocalMockResultAsync(
+                    placeholderPng,
+                    request.Prompt,
+                    "Text-to-Image Generation (local mock)",
+                    cancellationToken);
+            }
+
             _logger.LogError("OpenAI API key is missing or not configured.");
             return new OpenAIGenerationResult(
                 IsSuccess: false,
@@ -140,6 +161,25 @@ public class OpenAIService : IOpenAIService
         httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
 
         return await ExecuteAndParseResponseAsync(httpRequest, "Text-to-Image Generation", cancellationToken);
+    }
+
+    private Task<OpenAIGenerationResult> CreateLocalMockResultAsync(
+        byte[] imageBytes,
+        string prompt,
+        string operationName,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _logger.LogWarning(
+            "OpenAI ApiKey missing — serving {OperationName} mock payload for local Development ({ByteCount} bytes).",
+            operationName,
+            imageBytes.Length);
+
+        return Task.FromResult(new OpenAIGenerationResult(
+            IsSuccess: true,
+            ImageBytes: imageBytes,
+            RevisedPrompt: $"[LOCAL MOCK] {prompt}"
+        ));
     }
 
     private async Task<OpenAIGenerationResult> ExecuteAndParseResponseAsync(

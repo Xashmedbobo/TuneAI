@@ -16,14 +16,10 @@ public class CreditPricingOptions
     public bool AllowSimulatedPurchases { get; set; } = false;
 
     /// <summary>
-    /// Configurable list of available credit packages.
+    /// Configurable list of available credit packages (from appsettings).
+    /// Keep empty by default so JSON binding does not append onto initializer items.
     /// </summary>
-    public List<CreditPackageConfig> Packages { get; set; } = new()
-    {
-        new CreditPackageConfig { Id = "pack_starter", Name = "Starter Pack", Credits = 10, Price = 4.99m, Currency = "USD", IsPopular = false },
-        new CreditPackageConfig { Id = "pack_tuner_pro", Name = "Tuner Pro", Credits = 30, Price = 9.99m, Currency = "USD", IsPopular = true },
-        new CreditPackageConfig { Id = "pack_garage_master", Name = "Garage Master", Credits = 100, Price = 24.99m, Currency = "USD", IsPopular = false }
-    };
+    public List<CreditPackageConfig> Packages { get; set; } = new();
 }
 
 public class CreditPackageConfig

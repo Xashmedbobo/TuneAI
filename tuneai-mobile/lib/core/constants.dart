@@ -3,9 +3,10 @@ class TuneAIConstants {
   static const String appTagline = 'Design. Customize. Reimagine.';
 
   // Default API configuration.
-  // - Physical Android over USB: `adb reverse tcp:5000 tcp:5000` routes 127.0.0.1:5000 to PC.
-  // - Android emulator: 10.0.2.2 is the host-loopback alias.
-  static const String defaultAndroidApiBaseUrl = 'http://127.0.0.1:5000/api';
+  // - Physical Android over USB: `adb reverse tcp:5000 tcp:5000` then use 127.0.0.1:5000.
+  // - Android emulator: 10.0.2.2 is the host-loopback alias (default below).
+  // - Windows / Chrome / iOS simulator: 127.0.0.1:5000.
+  static const String defaultAndroidApiBaseUrl = 'http://10.0.2.2:5000/api';
   static const String defaultLocalApiBaseUrl = 'http://127.0.0.1:5000/api';
 
   static const List<String> tuningStyles = [

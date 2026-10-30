@@ -39,6 +39,12 @@ public class OpenAIOptions
     public int TimeoutSeconds { get; set; } = 120;
 
     /// <summary>
+    /// When true and ApiKey is empty, returns a local mock image so Development can run without OpenAI.
+    /// Must stay false outside local Development.
+    /// </summary>
+    public bool UseLocalMockWhenApiKeyMissing { get; set; } = false;
+
+    /// <summary>
     /// Validates whether the given model is officially recognized or supported for image editing.
     /// </summary>
     public static bool IsModelSupported(string? model)
