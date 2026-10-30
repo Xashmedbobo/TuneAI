@@ -1,101 +1,121 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
 import '../providers/tuning_provider.dart';
+import '../widgets/ui_kit.dart';
 
 class TuningOptionsScreen extends StatelessWidget {
   const TuningOptionsScreen({super.key});
+
+  IconData _partIcon(String part) {
+    if (part.contains('Wheel') || part.contains('Tire') || part.contains('Calipers')) {
+      return Icons.album_outlined;
+    }
+    if (part.contains('Wing') || part.contains('Spoiler')) {
+      return Icons.flight_takeoff_rounded;
+    }
+    return Icons.directions_car_filled_outlined;
+  }
 
   @override
   Widget build(BuildContext context) {
     final tuning = context.watch<TuningProvider>();
 
     return Scaffold(
+      backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: const Text('Target Body Parts'),
+        title: Text('Tuning options', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20.0),
+      body: Column(
         children: [
-          const Text(
-            'Select Modifications to Apply',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              children: [
+                Text(
+                  'Choose modifications for the AI to focus on while keeping your car\'s proportions.',
+                  style: GoogleFonts.outfit(
+                    color: TuneAITheme.textSecondary,
+                    fontSize: 14,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ...TuneAIConstants.tuningPartsByCategory.entries.map((category) {
+                  final title = category.key;
+                  final parts = category.value;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SectionTitle(title: title),
+                        const SizedBox(height: 10),
+                        SoftCard(
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            children: [
+                              for (var i = 0; i < parts.length; i++) ...[
+                                if (i > 0) const Divider(height: 1, indent: 56),
+                                SwitchListTile(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                                  secondary: Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: TuneAITheme.primarySoft,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Icon(
+                                      _partIcon(parts[i]),
+                                      color: TuneAITheme.primary,
+                                      size: 22,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    parts[i],
+                                    style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 15),
+                                  ),
+                                  value: tuning.selectedParts.contains(parts[i]),
+                                  activeThumbColor: Colors.white,
+                                  onChanged: (_) => tuning.togglePart(parts[i]),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ),
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'The AI will prioritize these components while preserving original vehicle geometry and proportions.',
-            style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 13),
-          ),
-          const SizedBox(height: 20),
-          ...TuneAIConstants.tuningParts.map((part) {
-            final isSelected = tuning.selectedParts.contains(part);
-            return Card(
-              margin: const EdgeInsets.only(bottom: 10),
-              child: CheckboxListTile(
-                value: isSelected,
-                activeColor: TuneAITheme.accentCyan,
-                checkColor: Colors.black,
-                title: Text(part, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                subtitle: Text(_getPartDescription(part), style: const TextStyle(color: TuneAITheme.textSecondary, fontSize: 12)),
-                secondary: Icon(_getPartIcon(part), color: isSelected ? TuneAITheme.accentCyan : TuneAITheme.textSecondary),
-                onChanged: (_) => tuning.togglePart(part),
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            decoration: BoxDecoration(
+              color: TuneAITheme.surface,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 12,
+                  offset: const Offset(0, -4),
+                ),
+              ],
+            ),
+            child: SafeArea(
+              top: false,
+              child: PrimaryButton(
+                label: 'Confirm (${tuning.selectedParts.length} selected)',
+                icon: Icons.check_rounded,
+                onPressed: () => Navigator.of(context).pop(),
               ),
-            );
-          }),
-          const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text('CONFIRM (${tuning.selectedParts.length} PARTS SELECTED)'),
             ),
           ),
         ],
       ),
     );
-  }
-
-  String _getPartDescription(String part) {
-    switch (part) {
-      case 'Widebody Fenders':
-        return 'Custom flared wheel arches with aerodynamic ventilation';
-      case 'Carbon Fiber Splitter':
-        return 'Low-profile front lip with tie-rods and side winglets';
-      case 'GT Rear Wing':
-        return 'High-downforce carbon swan-neck racing wing';
-      case 'Custom Forged Wheels':
-        return 'Lightweight concave forged wheels with low profile tires';
-      case 'Underglow & Headlights':
-        return 'Custom LED halos and neon under-chassis illumination';
-      case 'Custom Livery & Decals':
-        return 'Motorsport racing stripes, sponsor decals and graphics';
-      case 'Vented Carbon Hood':
-        return 'Heat extraction louvers and exposed carbon fiber weave';
-      default:
-        return 'Custom styling modification';
-    }
-  }
-
-  IconData _getPartIcon(String part) {
-    switch (part) {
-      case 'Widebody Fenders':
-        return Icons.linear_scale;
-      case 'Carbon Fiber Splitter':
-        return Icons.expand_more;
-      case 'GT Rear Wing':
-        return Icons.flight_takeoff;
-      case 'Custom Forged Wheels':
-        return Icons.album_outlined;
-      case 'Underglow & Headlights':
-        return Icons.lightbulb_outline;
-      case 'Custom Livery & Decals':
-        return Icons.brush_outlined;
-      case 'Vented Carbon Hood':
-        return Icons.grid_view;
-      default:
-        return Icons.build_circle_outlined;
-    }
   }
 }

@@ -104,7 +104,53 @@ public class CreditService : ICreditService
     {
         if (amount <= 0) return true;
 
-        // Use transaction with repeatable read / serializable or EF Core optimistic/pessimistic check
+        var isInMemory = string.Equals(
+            _dbContext.Database.ProviderName,
+            "Microsoft.EntityFrameworkCore.InMemory",
+            StringComparison.Ordinal);
+
+        if (!isInMemory)
+        {
+            // Single conditional UPDATE prevents concurrent overspend on SQL Server.
+            var rowsAffected = await _dbContext.Users
+                .Where(u => u.Id == userId && u.AvailableCredits >= amount)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(u => u.AvailableCredits, u => u.AvailableCredits - amount)
+                    .SetProperty(u => u.UpdatedAtUtc, DateTime.UtcNow), ct);
+
+            if (rowsAffected == 0)
+            {
+                var exists = await _dbContext.Users.AsNoTracking().AnyAsync(u => u.Id == userId, ct);
+                if (!exists)
+                {
+                    throw new KeyNotFoundException("User not found.");
+                }
+
+                _logger.LogWarning("User {UserId} has insufficient credits for atomic deduct of {Cost}", userId, amount);
+                return false;
+            }
+
+            _dbContext.CreditTransactions.Add(new CreditTransaction
+            {
+                UserId = userId,
+                Amount = -amount,
+                TransactionType = "GenerationUsage",
+                GenerationRequestId = generationRequestId,
+                Description = description,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+
+            await _dbContext.SaveChangesAsync(ct);
+            var remaining = await _dbContext.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => u.AvailableCredits)
+                .FirstAsync(ct);
+            _logger.LogInformation("Deducted {Amount} credits from user {UserId}. Remaining: {Balance}",
+                amount, userId, remaining);
+            return true;
+        }
+
+        // InMemory provider path used by unit tests (no ExecuteUpdate concurrency semantics).
         var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user == null)
         {
@@ -147,10 +193,7 @@ public class CreditService : ICreditService
     {
         if (amount <= 0) return true;
 
-        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
-        if (user == null) return false;
-
-        // Prevent duplicate refunds for same request
+        // Prevent duplicate refunds for same request (app-level; unique filtered index recommended in SQL)
         if (generationRequestId.HasValue)
         {
             var alreadyRefunded = await _dbContext.CreditTransactions
@@ -164,6 +207,38 @@ public class CreditService : ICreditService
                 return true;
             }
         }
+
+        var isInMemory = string.Equals(
+            _dbContext.Database.ProviderName,
+            "Microsoft.EntityFrameworkCore.InMemory",
+            StringComparison.Ordinal);
+
+        if (!isInMemory)
+        {
+            var rowsAffected = await _dbContext.Users
+                .Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(u => u.AvailableCredits, u => u.AvailableCredits + amount)
+                    .SetProperty(u => u.UpdatedAtUtc, DateTime.UtcNow), ct);
+
+            if (rowsAffected == 0) return false;
+
+            _dbContext.CreditTransactions.Add(new CreditTransaction
+            {
+                UserId = userId,
+                Amount = amount,
+                TransactionType = "Refund",
+                GenerationRequestId = generationRequestId,
+                Description = description,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+
+            await _dbContext.SaveChangesAsync(ct);
+            return true;
+        }
+
+        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user == null) return false;
 
         user.AvailableCredits += amount;
         user.UpdatedAtUtc = DateTime.UtcNow;

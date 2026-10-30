@@ -14,6 +14,8 @@ secrets.json
 *.crt
 appsettings.*.local.json
 appsettings.Production.json
+# Prefer User Secrets / env vars for Jwt:Secret, OpenAI:ApiKey, AdminSetup:SetupSecret.
+# Do not commit real production credentials into appsettings.json.
 
 # --- .NET & Visual Studio ---
 bin/

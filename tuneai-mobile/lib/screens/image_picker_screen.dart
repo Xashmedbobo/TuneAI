@@ -1,10 +1,13 @@
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/car_project.dart';
 import '../providers/garage_provider.dart';
+import '../widgets/ui_kit.dart';
 
 class ImagePickerScreen extends StatefulWidget {
   final CarProject project;
@@ -23,9 +26,7 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
   String? _errorMessage;
 
   Future<void> _pickImage(ImageSource source) async {
-    setState(() {
-      _errorMessage = null;
-    });
+    setState(() => _errorMessage = null);
 
     try {
       final XFile? file = await _picker.pickImage(
@@ -63,130 +64,194 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
     final garage = context.read<GarageProvider>();
     final success = await garage.uploadProjectPhoto(widget.project.id, _selectedBytes!, _filename!);
 
-    if (mounted) {
-      setState(() => _isUploading = false);
-      if (success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Vehicle image uploaded successfully!'), backgroundColor: Colors.green),
-        );
-        Navigator.of(context).pop();
-      } else {
-        setState(() => _errorMessage = garage.errorMessage ?? 'Upload failed.');
-      }
+    if (!mounted) return;
+    setState(() => _isUploading = false);
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Vehicle image uploaded successfully!', style: GoogleFonts.outfit()),
+          backgroundColor: TuneAITheme.success,
+        ),
+      );
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _errorMessage = garage.errorMessage ?? 'Upload failed.');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: Text('Vehicle Photo • ${widget.project.title}'),
+        title: Text('Select Photo', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Select Source Vehicle Image',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            Text(
+              widget.project.title,
+              style: GoogleFonts.outfit(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: TuneAITheme.textSecondary,
+              ),
             ),
             const SizedBox(height: 6),
-            const Text(
-              'For best results, use a clear side or 3/4 front angle of your car under good lighting.',
-              style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 13),
+            Text(
+              'Use a clear side or 3/4 front angle under good lighting.',
+              style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 13, height: 1.4),
             ),
             const SizedBox(height: 20),
-
-            // Image Preview Box
-            Container(
-              height: 250,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: TuneAITheme.surfaceElevated,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: _selectedBytes != null ? TuneAITheme.accentCyan : const Color(0xFF323846),
-                  width: 1.5,
-                ),
-              ),
-              child: _selectedBytes != null
-                  ? ClipRRect(
-                      borderRadius: BorderRadius.circular(15),
-                      child: Image.memory(_selectedBytes!, fit: BoxFit.cover),
-                    )
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.add_photo_alternate_outlined, size: 56, color: TuneAITheme.textSecondary),
-                        const SizedBox(height: 12),
-                        const Text('No new image selected', style: TextStyle(color: TuneAITheme.textSecondary)),
-                        if (widget.project.hasOriginalImage) ...[
-                          const SizedBox(height: 6),
-                          const Text('(Existing photo is currently stored in SQL Server)', style: TextStyle(color: TuneAITheme.accentCyan, fontSize: 11)),
-                        ],
-                      ],
-                    ),
-            ),
-            const SizedBox(height: 20),
-
-            if (_errorMessage != null)
-              Container(
-                padding: const EdgeInsets.all(12),
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: Colors.red.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.red),
-                ),
-                child: Text(_errorMessage!, style: const TextStyle(color: Colors.red, fontSize: 13)),
-              ),
-
-            // Picker Buttons
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: Color(0xFF3A4456)),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  child: SoftCard(
+                    color: TuneAITheme.primary,
+                    border: Border.all(color: TuneAITheme.primary),
+                    onTap: () => _pickImage(ImageSource.camera),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 32),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Camera',
+                          style: GoogleFonts.outfit(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
                     ),
-                    onPressed: () => _pickImage(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt),
-                    label: const Text('CAMERA'),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: Color(0xFF3A4456)),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  child: SoftCard(
+                    color: TuneAITheme.primary,
+                    border: Border.all(color: TuneAITheme.primary),
+                    onTap: () => _pickImage(ImageSource.gallery),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.photo_library_rounded, color: Colors.white, size: 32),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Gallery',
+                          style: GoogleFonts.outfit(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
                     ),
-                    onPressed: () => _pickImage(ImageSource.gallery),
-                    icon: const Icon(Icons.photo_library),
-                    label: const Text('GALLERY'),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-
-            // Upload Button
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: (_selectedBytes == null || _isUploading) ? null : _uploadImage,
-                icon: _isUploading
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
-                    : const Icon(Icons.cloud_upload),
-                label: Text(_isUploading ? 'STORING IN DATABASE...' : 'SAVE VEHICLE PHOTO'),
+            const SizedBox(height: 20),
+            SoftCard(
+              padding: EdgeInsets.zero,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: SizedBox(
+                  height: 240,
+                  width: double.infinity,
+                  child: _selectedBytes != null
+                      ? Image.memory(_selectedBytes!, fit: BoxFit.cover)
+                      : Container(
+                          color: TuneAITheme.surfaceMuted,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.add_photo_alternate_outlined,
+                                size: 48,
+                                color: TuneAITheme.textTertiary,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Preview',
+                                style: GoogleFonts.outfit(color: TuneAITheme.textSecondary),
+                              ),
+                              if (widget.project.hasOriginalImage) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Current photo saved on server',
+                                  style: GoogleFonts.outfit(
+                                    color: TuneAITheme.primary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                ),
               ),
+            ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 16),
+              SoftCard(
+                color: TuneAITheme.danger.withValues(alpha: 0.08),
+                border: Border.all(color: TuneAITheme.danger.withValues(alpha: 0.4)),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline_rounded, color: TuneAITheme.danger, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _errorMessage!,
+                        style: GoogleFonts.outfit(color: TuneAITheme.danger, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 24),
+            SectionTitle(title: 'Example photos'),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 88,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: 5,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (context, index) {
+                  return Container(
+                    width: 88,
+                    decoration: BoxDecoration(
+                      color: TuneAITheme.surfaceMuted,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: TuneAITheme.border),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.directions_car_outlined, color: TuneAITheme.textTertiary.withValues(alpha: 0.8)),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Sample ${index + 1}',
+                          style: GoogleFonts.outfit(fontSize: 10, color: TuneAITheme.textTertiary),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 28),
+            PrimaryButton(
+              label: _isUploading ? 'Uploading…' : 'Upload photo',
+              icon: Icons.cloud_upload_outlined,
+              loading: _isUploading,
+              onPressed: (_selectedBytes == null || _isUploading) ? null : _uploadImage,
             ),
           ],
         ),

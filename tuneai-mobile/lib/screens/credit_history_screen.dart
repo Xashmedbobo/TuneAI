@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../providers/credits_provider.dart';
+import '../widgets/ui_kit.dart';
 import 'purchase_credits_screen.dart';
 
 class CreditHistoryScreen extends StatefulWidget {
@@ -20,129 +22,145 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
     });
   }
 
+  String _formatDate(DateTime dt) {
+    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final credits = context.watch<CreditsProvider>();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Credits & Transactions'),
+        title: Text('Credits & History', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline, color: TuneAITheme.accentAmber),
-            tooltip: 'Buy Credits',
-            onPressed: () {
-              Navigator.of(context).push(
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: CreditPill(
+              credits: credits.balance,
+              onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const PurchaseCreditsScreen()),
-              );
-            },
+              ),
+            ),
           ),
         ],
       ),
       body: RefreshIndicator(
-        color: TuneAITheme.accentCyan,
+        color: TuneAITheme.primary,
         onRefresh: () => credits.fetchTransactions(),
         child: ListView(
-          padding: const EdgeInsets.all(20.0),
+          padding: const EdgeInsets.all(20),
           children: [
-            // Balance Hero Card
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF262015), Color(0xFF14171F)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: TuneAITheme.accentAmber.withValues(alpha: 0.5)),
-              ),
+            SoftCard(
+              color: TuneAITheme.primarySoft,
+              border: Border.all(color: TuneAITheme.primary.withValues(alpha: 0.2)),
               child: Column(
                 children: [
-                  const Text('Available Credit Balance', style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 13)),
+                  Text(
+                    'Available balance',
+                    style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 13),
+                  ),
                   const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.bolt, color: TuneAITheme.accentAmber, size: 36),
+                      const Icon(Icons.bolt_rounded, color: TuneAITheme.primary, size: 36),
                       const SizedBox(width: 6),
                       Text(
                         '${credits.balance}',
-                        style: const TextStyle(fontSize: 42, fontWeight: FontWeight.bold, color: Colors.white),
+                        style: GoogleFonts.outfit(
+                          fontSize: 42,
+                          fontWeight: FontWeight.w800,
+                          color: TuneAITheme.textPrimary,
+                        ),
                       ),
                       const SizedBox(width: 8),
-                      const Text('Credits', style: TextStyle(color: TuneAITheme.accentAmber, fontWeight: FontWeight.bold)),
+                      Text(
+                        'Credits',
+                        style: GoogleFonts.outfit(
+                          color: TuneAITheme.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: TuneAITheme.accentAmber,
-                        foregroundColor: Colors.black,
-                      ),
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const PurchaseCreditsScreen()),
-                        );
-                      },
-                      icon: const Icon(Icons.add),
-                      label: const Text('PURCHASE MORE CREDITS'),
-                    ),
+                  PrimaryButton(
+                    label: 'Buy Credits',
+                    icon: Icons.add_rounded,
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const PurchaseCreditsScreen()),
+                      );
+                    },
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 28),
-
-            const Text(
-              'Audit Transaction Ledger',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
+            const SectionTitle(title: 'Transactions'),
             const SizedBox(height: 12),
-
             if (credits.isLoading)
-              const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator(color: TuneAITheme.accentAmber)))
+              const Padding(
+                padding: EdgeInsets.all(40),
+                child: Center(child: CircularProgressIndicator()),
+              )
             else if (credits.transactions.isEmpty)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Text('No credit transactions recorded.', style: TextStyle(color: TuneAITheme.textSecondary)),
-                ),
+              EmptyState(
+                icon: Icons.receipt_long_rounded,
+                title: 'No transactions yet',
+                subtitle: 'Purchases and tuning usage will show up here.',
               )
             else
               ...credits.transactions.map((txn) {
                 final isPositive = txn.amount > 0;
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: ListTile(
-                    leading: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: isPositive ? Colors.green.withValues(alpha: 0.15) : Colors.red.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        isPositive ? Icons.arrow_downward : Icons.arrow_upward,
-                        color: isPositive ? Colors.green : Colors.redAccent,
-                        size: 20,
-                      ),
-                    ),
-                    title: Text(txn.description, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                    subtitle: Text(
-                      '${txn.transactionType} • ${_formatDate(txn.createdAtUtc)}',
-                      style: const TextStyle(color: TuneAITheme.textSecondary, fontSize: 11),
-                    ),
-                    trailing: Text(
-                      '${isPositive ? '+' : ''}${txn.amount} CR',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: isPositive ? Colors.green : Colors.redAccent,
-                      ),
+                final amountColor = isPositive ? TuneAITheme.success : TuneAITheme.danger;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: SoftCard(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: amountColor.withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            isPositive ? Icons.add_rounded : Icons.remove_rounded,
+                            color: amountColor,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                txn.description,
+                                style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${txn.transactionType} • ${_formatDate(txn.createdAtUtc.toLocal())}',
+                                style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 11),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '${isPositive ? '+' : ''}${txn.amount}',
+                          style: GoogleFonts.outfit(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                            color: amountColor,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );
@@ -151,9 +169,5 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
         ),
       ),
     );
-  }
-
-  String _formatDate(DateTime dt) {
-    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
   }
 }

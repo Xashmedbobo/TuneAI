@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TuneAI.Backend.DTOs;
+using TuneAI.Backend.Exceptions;
 using TuneAI.Backend.Services.Interfaces;
 
 namespace TuneAI.Backend.Controllers;
@@ -46,9 +47,17 @@ public class TuningController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
-        catch (InvalidOperationException ex)
+        catch (InsufficientCreditsException ex)
         {
             return StatusCode(StatusCodes.Status402PaymentRequired, new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            // AI failures / unsupported model / refunded attempts — not payment-required.
+            var isAiFailure = ex.Message.Contains("AI Tuning failed", StringComparison.OrdinalIgnoreCase);
+            return StatusCode(
+                isAiFailure ? StatusCodes.Status502BadGateway : StatusCodes.Status400BadRequest,
+                new { message = ex.Message });
         }
         catch (Exception ex)
         {

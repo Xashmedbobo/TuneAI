@@ -9,6 +9,11 @@
 -- endpoint (POST /api/auth/setup-admin) with strong, unique passwords.
 -- ============================================================================
 
+-- Required when filtered indexes exist (e.g. IX_Users_RefreshToken). sqlcmd may leave this OFF.
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+GO
+
 DECLARE @DemoUserId UNIQUEIDENTIFIER = '22222222-2222-2222-2222-222222222222';
 DECLARE @ProjectId UNIQUEIDENTIFIER = '33333333-3333-3333-3333-333333333333';
 DECLARE @RequestId UNIQUEIDENTIFIER = '44444444-4444-4444-4444-444444444444';

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../providers/tuning_provider.dart';
+import '../widgets/ui_kit.dart';
 
 class PromptInputScreen extends StatefulWidget {
   const PromptInputScreen({super.key});
@@ -13,15 +15,15 @@ class PromptInputScreen extends StatefulWidget {
 class _PromptInputScreenState extends State<PromptInputScreen> {
   late TextEditingController _controller;
 
-  final List<String> _quickTags = [
-    'Deep dish bronze wheels',
-    'Midnight purple metallic paint',
-    'Low aggressive stance',
-    'Exposed carbon fiber hood',
-    'Yellow tinted headlights',
-    'Titanium dual exhaust tips',
-    'Neo-Tokyo wet rain reflections',
-    'Matte satin black wrap',
+  final List<String> _quickPrompts = [
+    'Make it more aggressive',
+    'Add carbon fiber parts',
+    'Lower the car',
+    'Deep dish forged wheels',
+    'Matte black finish',
+    'Track-ready aero package',
+    'Premium luxury details',
+    'Wet street night reflections',
   ];
 
   @override
@@ -37,74 +39,114 @@ class _PromptInputScreenState extends State<PromptInputScreen> {
     super.dispose();
   }
 
-  void _appendTag(String tag) {
+  void _appendPrompt(String prompt) {
     final current = _controller.text.trim();
     if (current.isEmpty) {
-      _controller.text = tag;
-    } else if (!current.contains(tag)) {
-      _controller.text = '$current, $tag';
+      _controller.text = prompt;
+    } else if (!current.toLowerCase().contains(prompt.toLowerCase())) {
+      _controller.text = '$current, $prompt';
     }
+    setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: const Text('Custom AI Vision Prompt'),
+        title: Text('Custom prompt', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Describe Your Tuning Vision',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Be specific about paint finishes, wheel designs, ride height, and environmental lighting.',
-              style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _controller,
-              maxLines: 6,
-              decoration: const InputDecoration(
-                hintText: 'e.g. Lowered stance on 3-piece forged wheels, exposed carbon fiber front lip, smoked taillights, dark aesthetic...',
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Describe your vision',
+                    style: GoogleFonts.outfit(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: TuneAITheme.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Optional details help the AI nail paint, wheels, stance, and lighting.',
+                    style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 13, height: 1.4),
+                  ),
+                  const SizedBox(height: 20),
+                  SoftCard(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+                    child: TextField(
+                      controller: _controller,
+                      maxLines: 8,
+                      decoration: InputDecoration(
+                        hintText:
+                            'e.g. Lowered stance, carbon front lip, bronze wheels, subtle widebody…',
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        filled: false,
+                        contentPadding: const EdgeInsets.all(14),
+                        hintStyle: GoogleFonts.outfit(color: TuneAITheme.textTertiary),
+                      ),
+                      style: GoogleFonts.outfit(fontSize: 15, height: 1.45),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  SectionTitle(title: 'Quick prompts'),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _quickPrompts.map((prompt) {
+                      return ActionChip(
+                        backgroundColor: TuneAITheme.surface,
+                        side: const BorderSide(color: TuneAITheme.border),
+                        label: Text(
+                          prompt,
+                          style: GoogleFonts.outfit(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: TuneAITheme.textPrimary,
+                          ),
+                        ),
+                        onPressed: () => _appendPrompt(prompt),
+                      );
+                    }).toList(),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 20),
-            const Text(
-              'Quick Automotive Descriptors (Tap to add)',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            decoration: BoxDecoration(
+              color: TuneAITheme.surface,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 12,
+                  offset: const Offset(0, -4),
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _quickTags.map((tag) {
-                return ActionChip(
-                  backgroundColor: TuneAITheme.surfaceElevated,
-                  label: Text(tag, style: const TextStyle(fontSize: 12, color: Colors.white)),
-                  onPressed: () => _appendTag(tag),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 32),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
+            child: SafeArea(
+              top: false,
+              child: PrimaryButton(
+                label: 'Save',
+                icon: Icons.check_rounded,
                 onPressed: () {
                   context.read<TuningProvider>().setCustomPrompt(_controller.text.trim());
                   Navigator.of(context).pop();
                 },
-                child: const Text('SAVE PROMPT INSTRUCTIONS'),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

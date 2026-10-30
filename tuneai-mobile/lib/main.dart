@@ -34,7 +34,7 @@ class TuneAIApp extends StatelessWidget {
       child: MaterialApp(
         title: TuneAIConstants.appName,
         debugShowCheckedModeBanner: false,
-        theme: TuneAITheme.darkTheme,
+        theme: TuneAITheme.lightTheme,
         home: const SplashScreen(),
       ),
     );

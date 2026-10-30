@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TuneAI.Backend.Configuration;
@@ -10,6 +12,14 @@ namespace TuneAI.Backend.Tests;
 
 public class AuthServiceTests
 {
+    private sealed class TestHostEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "TuneAI.Backend.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
     private TuneAIDbContext CreateDbContext()
     {
         var options = new DbContextOptionsBuilder<TuneAIDbContext>()
@@ -18,7 +28,10 @@ public class AuthServiceTests
         return new TuneAIDbContext(options);
     }
 
-    private AuthService CreateAuthService(TuneAIDbContext dbContext)
+    private AuthService CreateAuthService(
+        TuneAIDbContext dbContext,
+        string? setupSecret = null,
+        string? environmentName = null)
     {
         var jwtOptions = Options.Create(new JwtOptions
         {
@@ -26,8 +39,16 @@ public class AuthServiceTests
             Issuer = "TuneAI",
             Audience = "TuneAI-App"
         });
+        var adminSetup = Options.Create(new AdminSetupOptions
+        {
+            SetupSecret = setupSecret ?? string.Empty
+        });
+        var env = new TestHostEnvironment
+        {
+            EnvironmentName = environmentName ?? Environments.Development
+        };
 
-        return new AuthService(dbContext, jwtOptions, NullLogger<AuthService>.Instance);
+        return new AuthService(dbContext, jwtOptions, adminSetup, env, NullLogger<AuthService>.Instance);
     }
 
     [Fact]
@@ -138,6 +159,29 @@ public class AuthServiceTests
         var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
             service.SetupInitialAdminAsync(request));
         Assert.Contains("at least 10 characters", ex.Message);
+    }
+
+    [Fact]
+    public async Task SetupInitialAdmin_WithWrongSetupSecret_ThrowsUnauthorizedAccessException()
+    {
+        using var db = CreateDbContext();
+        var service = CreateAuthService(db, setupSecret: "expected-secret");
+        var request = new AdminSetupRequestDto("admin@tuneai.app", "SuperSecurePassword2026!", "Admin", "wrong-secret");
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.SetupInitialAdminAsync(request));
+    }
+
+    [Fact]
+    public async Task SetupInitialAdmin_InNonDevelopmentWithoutConfiguredSecret_IsDisabled()
+    {
+        using var db = CreateDbContext();
+        var service = CreateAuthService(db, setupSecret: "", environmentName: Environments.Production);
+        var request = new AdminSetupRequestDto("admin@tuneai.app", "SuperSecurePassword2026!", "Admin");
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SetupInitialAdminAsync(request));
+        Assert.Contains("SetupSecret is not configured", ex.Message);
     }
 
     [Fact]

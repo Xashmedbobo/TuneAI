@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
 import '../providers/auth_provider.dart';
 import '../services/auth_storage.dart';
+import '../widgets/ui_kit.dart';
 import 'auth_screen.dart';
 import 'home_screen.dart';
 import 'onboarding_screen.dart';
@@ -23,13 +25,15 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _checkNextDestination() async {
-    await Future.delayed(const Duration(milliseconds: 1400));
+    final authProvider = context.read<AuthProvider>();
+    await Future.wait([
+      authProvider.ensureInitialized(),
+      Future.delayed(const Duration(milliseconds: 900)),
+    ]);
     if (!mounted) return;
 
     final onboardingDone = await AuthStorage.isOnboardingCompleted();
     if (!mounted) return;
-
-    final authProvider = context.read<AuthProvider>();
 
     if (!onboardingDone) {
       Navigator.of(context).pushReplacement(
@@ -49,60 +53,77 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: TuneAITheme.darkBackground,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 100,
-              height: 100,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  colors: [TuneAITheme.accentCyan, TuneAITheme.accentAmber],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: TuneAITheme.accentCyan.withValues(alpha: 0.4),
-                    blurRadius: 30,
-                    spreadRadius: 4,
+      backgroundColor: TuneAITheme.surface,
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const TuneLogoMark(size: 56),
+                const SizedBox(height: 16),
+                Text(
+                  TuneAIConstants.appName,
+                  style: GoogleFonts.outfit(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    color: TuneAITheme.textPrimary,
+                    letterSpacing: -0.5,
                   ),
-                ],
-              ),
-              child: const Icon(Icons.speed, size: 54, color: Colors.black),
+                ),
+                const SizedBox(height: 48),
+                Container(
+                  width: double.infinity,
+                  constraints: const BoxConstraints(maxWidth: 280),
+                  padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
+                  decoration: BoxDecoration(
+                    color: TuneAITheme.primarySoft,
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: TuneAITheme.border),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.directions_car_filled_outlined,
+                        size: 88,
+                        color: TuneAITheme.primary.withValues(alpha: 0.85),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: 120,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: TuneAITheme.primary.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 40),
+                Text(
+                  TuneAIConstants.appTagline,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.outfit(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: TuneAITheme.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 56),
+                SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: TuneAITheme.primary.withValues(alpha: 0.65),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 24),
-            Text(
-              TuneAIConstants.appName,
-              style: const TextStyle(
-                fontSize: 34,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 2,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              TuneAIConstants.appTagline,
-              style: const TextStyle(
-                fontSize: 14,
-                color: TuneAITheme.textSecondary,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 48),
-            const SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: TuneAITheme.accentCyan,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

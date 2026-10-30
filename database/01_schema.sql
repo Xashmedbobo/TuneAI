@@ -131,7 +131,9 @@ BEGIN
 
         CONSTRAINT PK_CreditTransactions PRIMARY KEY CLUSTERED (Id ASC),
         CONSTRAINT FK_CreditTransactions_Users FOREIGN KEY (UserId) REFERENCES dbo.Users(Id) ON DELETE CASCADE,
-        CONSTRAINT FK_CreditTransactions_GenerationRequests FOREIGN KEY (GenerationRequestId) REFERENCES dbo.GenerationRequests(Id) ON DELETE SET NULL,
+        -- NO ACTION (not SET NULL): SQL Server rejects multiple cascade paths
+        -- Users -> CreditTransactions AND Users -> CarProjects -> GenerationRequests -> CreditTransactions
+        CONSTRAINT FK_CreditTransactions_GenerationRequests FOREIGN KEY (GenerationRequestId) REFERENCES dbo.GenerationRequests(Id) ON DELETE NO ACTION,
         CONSTRAINT CK_CreditTransactions_Type CHECK (TransactionType IN ('InitialGrant', 'Purchase', 'GenerationUsage', 'Refund', 'AdminAdjustment'))
     );
 END
@@ -160,6 +162,22 @@ BEGIN
         CONSTRAINT CK_Purchases_Status CHECK (Status IN ('Pending', 'Completed', 'Failed', 'Refunded')),
         CONSTRAINT CK_Purchases_CreditsAdded CHECK (CreditsAdded > 0)
     );
+END
+GO
+
+-- CreditTransactions.PurchaseId FK must be added after Purchases exists.
+-- NO ACTION avoids the multiple-cascade-path conflict with Users -> Purchases / Users -> CreditTransactions.
+IF OBJECT_ID(N'dbo.CreditTransactions', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.Purchases', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM sys.foreign_keys
+       WHERE name = N'FK_CreditTransactions_Purchases'
+         AND parent_object_id = OBJECT_ID(N'dbo.CreditTransactions')
+   )
+BEGIN
+    ALTER TABLE dbo.CreditTransactions
+    ADD CONSTRAINT FK_CreditTransactions_Purchases
+        FOREIGN KEY (PurchaseId) REFERENCES dbo.Purchases(Id) ON DELETE NO ACTION;
 END
 GO
 

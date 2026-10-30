@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import '../core/constants.dart';
 import '../core/theme.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/ui_kit.dart';
 import 'home_screen.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -12,29 +14,25 @@ class AuthScreen extends StatefulWidget {
   State<AuthScreen> createState() => _AuthScreenState();
 }
 
-class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _AuthScreenState extends State<AuthScreen> {
+  int _segmentIndex = 0;
 
-  // Login Controllers
-  final _loginEmailController = TextEditingController();
-  final _loginPasswordController = TextEditingController();
+  final _loginEmailController = TextEditingController(
+    text: kDebugMode ? 'dev@tuneai.local' : '',
+  );
+  final _loginPasswordController = TextEditingController(
+    text: kDebugMode ? 'Admin123!' : '',
+  );
 
-  // Register Controllers
   final _regNameController = TextEditingController();
   final _regEmailController = TextEditingController();
   final _regPasswordController = TextEditingController();
 
-  bool _obscurePassword = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
+  bool _obscureLoginPassword = true;
+  bool _obscureRegPassword = true;
 
   @override
   void dispose() {
-    _tabController.dispose();
     _loginEmailController.dispose();
     _loginPasswordController.dispose();
     _regNameController.dispose();
@@ -48,7 +46,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     final password = _loginPasswordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      _showToast('Please enter your email and password.');
+      _showToast('Please enter your email or phone and password.');
       return;
     }
 
@@ -93,168 +91,342 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
 
   void _showToast(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: TuneAITheme.surfaceElevated),
+      SnackBar(content: Text(msg)),
     );
+  }
+
+  void _showComingSoon() {
+    _showToast('Coming soon');
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final isLoading = auth.status == AuthStatus.loading;
+    final isLogin = _segmentIndex == 0;
 
     return Scaffold(
+      backgroundColor: TuneAITheme.background,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const TuneLogoMark(size: 40),
+                ],
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'Welcome to TuneAI',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.outfit(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: TuneAITheme.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Sign in to your garage or create an account',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.outfit(
+                  fontSize: 14,
+                  color: TuneAITheme.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 28),
+              _AuthSegmentedControl(
+                index: _segmentIndex,
+                onChanged: (i) => setState(() => _segmentIndex = i),
+              ),
+              const SizedBox(height: 24),
+              SoftCard(
+                padding: const EdgeInsets.all(20),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: isLogin
+                      ? _LoginForm(
+                          key: const ValueKey('login'),
+                          emailController: _loginEmailController,
+                          passwordController: _loginPasswordController,
+                          obscurePassword: _obscureLoginPassword,
+                          onToggleObscure: () =>
+                              setState(() => _obscureLoginPassword = !_obscureLoginPassword),
+                        )
+                      : _RegisterForm(
+                          key: const ValueKey('register'),
+                          nameController: _regNameController,
+                          emailController: _regEmailController,
+                          passwordController: _regPasswordController,
+                          obscurePassword: _obscureRegPassword,
+                          onToggleObscure: () =>
+                              setState(() => _obscureRegPassword = !_obscureRegPassword),
+                        ),
+                ),
+              ),
               const SizedBox(height: 20),
-              // Brand header
+              PrimaryButton(
+                label: isLogin ? 'Login' : 'Register',
+                loading: isLoading,
+                onPressed: isLoading
+                    ? null
+                    : (isLogin ? _handleLogin : _handleRegister),
+              ),
+              if (kDebugMode && isLogin) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Debug only: local seed credentials are pre-filled.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.outfit(
+                    color: TuneAITheme.warning,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 28),
               Row(
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: TuneAITheme.surfaceElevated,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: TuneAITheme.accentCyan, width: 1.5),
+                  Expanded(child: Divider(color: TuneAITheme.border)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      'or continue with',
+                      style: GoogleFonts.outfit(
+                        fontSize: 13,
+                        color: TuneAITheme.textSecondary,
+                      ),
                     ),
-                    child: const Icon(Icons.speed, color: TuneAITheme.accentCyan, size: 26),
                   ),
-                  const SizedBox(width: 12),
-                  Text(
-                    TuneAIConstants.appName,
-                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, letterSpacing: 1),
+                  Expanded(child: Divider(color: TuneAITheme.border)),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _SocialIconButton(
+                    icon: Icons.g_mobiledata_rounded,
+                    label: 'Google',
+                    onTap: _showComingSoon,
+                  ),
+                  const SizedBox(width: 16),
+                  _SocialIconButton(
+                    icon: Icons.apple,
+                    label: 'Apple',
+                    onTap: _showComingSoon,
+                  ),
+                  const SizedBox(width: 16),
+                  _SocialIconButton(
+                    icon: Icons.send_rounded,
+                    label: 'Telegram',
+                    onTap: _showComingSoon,
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              const Text(
-                'AI-Powered Automotive Tuning Studio',
-                style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 14),
-              ),
-              const SizedBox(height: 28),
-
-              // Tab Selector
-              Container(
-                decoration: BoxDecoration(
-                  color: TuneAITheme.surfaceElevated,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: TabBar(
-                  controller: _tabController,
-                  indicatorColor: TuneAITheme.accentCyan,
-                  indicatorWeight: 3,
-                  labelColor: TuneAITheme.accentCyan,
-                  unselectedLabelColor: TuneAITheme.textSecondary,
-                  tabs: const [
-                    Tab(text: 'LOGIN'),
-                    Tab(text: 'REGISTER'),
-                  ],
-                ),
-              ),
               const SizedBox(height: 24),
-
-              SizedBox(
-                height: 380,
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [
-                    // Login View
-                    Column(
-                      children: [
-                        TextField(
-                          controller: _loginEmailController,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            labelText: 'Email Address',
-                            prefixIcon: Icon(Icons.email_outlined, color: TuneAITheme.textSecondary),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        TextField(
-                          controller: _loginPasswordController,
-                          obscureText: _obscurePassword,
-                          decoration: InputDecoration(
-                            labelText: 'Password',
-                            prefixIcon: const Icon(Icons.lock_outline, color: TuneAITheme.textSecondary),
-                            suffixIcon: IconButton(
-                              icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: TuneAITheme.textSecondary),
-                              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 52,
-                          child: ElevatedButton(
-                            onPressed: isLoading ? null : _handleLogin,
-                            child: isLoading
-                                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                                : const Text('LOGIN TO STUDIO'),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'Test Credentials Pre-filled: dev@tuneai.app',
-                          style: TextStyle(color: TuneAITheme.accentAmber, fontSize: 12),
-                        ),
-                      ],
-                    ),
-
-                    // Register View
-                    Column(
-                      children: [
-                        TextField(
-                          controller: _regNameController,
-                          decoration: const InputDecoration(
-                            labelText: 'Driver / Display Name',
-                            prefixIcon: Icon(Icons.person_outline, color: TuneAITheme.textSecondary),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        TextField(
-                          controller: _regEmailController,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            labelText: 'Email Address',
-                            prefixIcon: Icon(Icons.email_outlined, color: TuneAITheme.textSecondary),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        TextField(
-                          controller: _regPasswordController,
-                          obscureText: _obscurePassword,
-                          decoration: InputDecoration(
-                            labelText: 'Password (min. 6 characters)',
-                            prefixIcon: const Icon(Icons.lock_outline, color: TuneAITheme.textSecondary),
-                            suffixIcon: IconButton(
-                              icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: TuneAITheme.textSecondary),
-                              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 52,
-                          child: ElevatedButton(
-                            onPressed: isLoading ? null : _handleRegister,
-                            child: isLoading
-                                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                                : const Text('CREATE ACCOUNT (+10 FREE CREDITS)'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AuthSegmentedControl extends StatelessWidget {
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  const _AuthSegmentedControl({
+    required this.index,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: TuneAITheme.surfaceMuted,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: TuneAITheme.border),
+      ),
+      child: Row(
+        children: [
+          _segmentTab('Login', 0),
+          _segmentTab('Register', 1),
+        ],
+      ),
+    );
+  }
+
+  Widget _segmentTab(String label, int tabIndex) {
+    final selected = index == tabIndex;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => onChanged(tabIndex),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? TuneAITheme.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(11),
+            boxShadow: selected ? TuneAITheme.cardShadow : null,
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.outfit(
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              color: selected ? TuneAITheme.primary : TuneAITheme.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LoginForm extends StatelessWidget {
+  final TextEditingController emailController;
+  final TextEditingController passwordController;
+  final bool obscurePassword;
+  final VoidCallback onToggleObscure;
+
+  const _LoginForm({
+    super.key,
+    required this.emailController,
+    required this.passwordController,
+    required this.obscurePassword,
+    required this.onToggleObscure,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: emailController,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(
+            labelText: 'Email or Phone',
+            prefixIcon: Icon(Icons.alternate_email_rounded, color: TuneAITheme.textSecondary),
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: passwordController,
+          obscureText: obscurePassword,
+          decoration: InputDecoration(
+            labelText: 'Password',
+            prefixIcon: const Icon(Icons.lock_outline_rounded, color: TuneAITheme.textSecondary),
+            suffixIcon: IconButton(
+              icon: Icon(
+                obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                color: TuneAITheme.textSecondary,
+              ),
+              onPressed: onToggleObscure,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RegisterForm extends StatelessWidget {
+  final TextEditingController nameController;
+  final TextEditingController emailController;
+  final TextEditingController passwordController;
+  final bool obscurePassword;
+  final VoidCallback onToggleObscure;
+
+  const _RegisterForm({
+    super.key,
+    required this.nameController,
+    required this.emailController,
+    required this.passwordController,
+    required this.obscurePassword,
+    required this.onToggleObscure,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: nameController,
+          decoration: const InputDecoration(
+            labelText: 'Display Name',
+            prefixIcon: Icon(Icons.person_outline_rounded, color: TuneAITheme.textSecondary),
+          ),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: emailController,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(
+            labelText: 'Email or Phone',
+            prefixIcon: Icon(Icons.alternate_email_rounded, color: TuneAITheme.textSecondary),
+          ),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: passwordController,
+          obscureText: obscurePassword,
+          decoration: InputDecoration(
+            labelText: 'Password (min. 6 characters)',
+            prefixIcon: const Icon(Icons.lock_outline_rounded, color: TuneAITheme.textSecondary),
+            suffixIcon: IconButton(
+              icon: Icon(
+                obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                color: TuneAITheme.textSecondary,
+              ),
+              onPressed: onToggleObscure,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SocialIconButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _SocialIconButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(28),
+        child: Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            color: TuneAITheme.surface,
+            shape: BoxShape.circle,
+            border: Border.all(color: TuneAITheme.border),
+            boxShadow: TuneAITheme.cardShadow,
+          ),
+          child: Icon(icon, color: TuneAITheme.textPrimary, size: 28),
         ),
       ),
     );

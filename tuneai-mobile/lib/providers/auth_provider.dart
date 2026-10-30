@@ -10,33 +10,63 @@ class AuthProvider extends ChangeNotifier {
   AuthStatus _status = AuthStatus.uninitialized;
   UserProfile? _currentUser;
   String? _errorMessage;
+  Future<void>? _initFuture;
 
   AuthProvider(this._apiService) {
-    _initialize();
+    _initFuture = _initialize();
   }
 
   AuthStatus get status => _status;
   UserProfile? get currentUser => _currentUser;
   String? get errorMessage => _errorMessage;
   bool get isAuthenticated => _status == AuthStatus.authenticated && _currentUser != null;
+  bool get isReady => _status != AuthStatus.uninitialized;
+
+  /// Await until the first session restore / custom API URL load completes.
+  Future<void> ensureInitialized() => _initFuture ?? Future.value();
 
   Future<void> _initialize() async {
-    final token = await AuthStorage.getAccessToken();
-    final savedUser = await AuthStorage.getUser();
+    try {
+      final customUrl = await AuthStorage.getCustomApiBaseUrl();
+      if (customUrl != null && customUrl.isNotEmpty) {
+        _apiService.updateBaseUrl(customUrl);
+      }
 
-    if (token != null && savedUser != null) {
-      _apiService.setAuthToken(token);
-      _currentUser = savedUser;
-      _status = AuthStatus.authenticated;
-      notifyListeners();
-      // Silently refresh profile
-      try {
-        final freshProfile = await _apiService.getProfile();
-        _currentUser = freshProfile;
-        await AuthStorage.saveUser(freshProfile);
+      final token = await AuthStorage.getAccessToken();
+      final savedUser = await AuthStorage.getUser();
+
+      if (token != null && savedUser != null) {
+        _apiService.setAuthToken(token);
+        _currentUser = savedUser;
+        _status = AuthStatus.authenticated;
         notifyListeners();
-      } catch (_) {}
-    } else {
+
+        try {
+          final freshProfile = await _apiService.getProfile();
+          _currentUser = freshProfile;
+          await AuthStorage.saveUser(freshProfile);
+          notifyListeners();
+        } catch (_) {
+          // Access token may be expired — attempt refresh once.
+          final refreshed = await _apiService.refreshSession();
+          if (refreshed != null) {
+            _currentUser = UserProfile.fromJson(refreshed['user'] as Map<String, dynamic>);
+            _status = AuthStatus.authenticated;
+            notifyListeners();
+          } else {
+            await AuthStorage.clearAuthData();
+            _apiService.setAuthToken(null);
+            _currentUser = null;
+            _status = AuthStatus.unauthenticated;
+            notifyListeners();
+          }
+        }
+      } else {
+        _apiService.setAuthToken(null);
+        _status = AuthStatus.unauthenticated;
+        notifyListeners();
+      }
+    } catch (_) {
       _apiService.setAuthToken(null);
       _status = AuthStatus.unauthenticated;
       notifyListeners();

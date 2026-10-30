@@ -66,5 +66,13 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>TuneAI needs camera access to photograph your vehicle for AI tuning.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>TuneAI needs photo library access to select vehicle photos and save generated concepts.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>TuneAI saves AI-generated tuning concepts to your photo library.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Microphone access may be requested by the camera plugin; TuneAI does not record audio.</string>
 </dict>
 </plist>

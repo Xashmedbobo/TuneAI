@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/car_project.dart';
@@ -6,6 +7,7 @@ import '../providers/auth_provider.dart';
 import '../providers/credits_provider.dart';
 import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
+import '../widgets/ui_kit.dart';
 import 'generated_result_screen.dart';
 
 class GenerationProgressScreen extends StatefulWidget {
@@ -19,12 +21,13 @@ class GenerationProgressScreen extends StatefulWidget {
 
 class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
   int _stepIndex = 0;
-  final List<String> _steps = [
-    'Validating vehicle photo and geometry...',
-    'Injecting aerodynamic and styling parameters...',
-    'Submitting to OpenAI Image API...',
-    'Rendering high-resolution automotive textures...',
-    'Persisting concept binary into SQL Server...',
+  double _displayProgress = 0.08;
+
+  final List<_ProgressStep> _steps = const [
+    _ProgressStep('Analyzing photo', Icons.photo_camera_outlined),
+    _ProgressStep('Applying style', Icons.palette_outlined),
+    _ProgressStep('Rendering details', Icons.auto_awesome_outlined),
+    _ProgressStep('Saving your concept', Icons.cloud_done_outlined),
   ];
 
   @override
@@ -35,13 +38,14 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
 
   Future<void> _startGeneration() async {
     final tuning = context.read<TuningProvider>();
-
-    // Simulated progress stepper while real API request runs
+    setState(() {
+      _stepIndex = 0;
+      _displayProgress = 0.08;
+    });
     _advanceSteps();
 
     final result = await tuning.startTuningGeneration(widget.project);
 
-    // Synchronize authoritative user credits from server in auth & credits providers
     if (mounted) {
       final creditsProvider = context.read<CreditsProvider>();
       final auth = context.read<AuthProvider>();
@@ -56,6 +60,12 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
     if (!mounted) return;
 
     if (result != null && result.isCompleted && result.generatedImageIds.isNotEmpty) {
+      setState(() {
+        _stepIndex = _steps.length - 1;
+        _displayProgress = 1.0;
+      });
+      await Future.delayed(const Duration(milliseconds: 400));
+      if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (_) => GeneratedResultScreen(
@@ -65,16 +75,32 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
           ),
         ),
       );
+      return;
+    }
+
+    if (tuning.state != TuningState.failed) {
+      tuning.markGenerationIncomplete(
+        result == null
+            ? 'Generation did not return a completed result.'
+            : 'Generation finished without a usable image. Status: ${result.status}.',
+      );
     }
   }
 
   void _advanceSteps() async {
     for (int i = 0; i < _steps.length - 1; i++) {
-      await Future.delayed(const Duration(milliseconds: 1200));
+      await Future.delayed(const Duration(milliseconds: 1400));
       if (!mounted) return;
-      setState(() => _stepIndex = i + 1);
+      final tuning = context.read<TuningProvider>();
+      if (tuning.state == TuningState.failed || tuning.state == TuningState.completed) return;
+      setState(() {
+        _stepIndex = i + 1;
+        _displayProgress = ((i + 2) / (_steps.length + 1)).clamp(0.0, 0.92);
+      });
     }
   }
+
+  int get _percent => (_displayProgress * 100).round().clamp(0, 100);
 
   @override
   Widget build(BuildContext context) {
@@ -82,117 +108,232 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
     final isFailed = tuning.state == TuningState.failed;
 
     return Scaffold(
+      backgroundColor: TuneAITheme.background,
+      appBar: AppBar(
+        automaticallyImplyLeading: isFailed,
+        title: Text(
+          isFailed ? 'Generation failed' : 'Generating',
+          style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+        ),
+      ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 40),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: isFailed ? _buildFailure(tuning) : _buildProgress(tuning),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProgress(TuningProvider tuning) {
+    return Column(
+      children: [
+        const Spacer(),
+        SizedBox(
+          width: 160,
+          height: 160,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              if (!isFailed) ...[
-                Container(
-                  width: 120,
-                  height: 120,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: TuneAITheme.surfaceElevated,
-                    border: Border.all(color: TuneAITheme.accentCyan, width: 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: TuneAITheme.accentCyan.withValues(alpha: 0.3),
-                        blurRadius: 25,
-                        spreadRadius: 2,
-                      ),
-                    ],
+              SizedBox(
+                width: 160,
+                height: 160,
+                child: CircularProgressIndicator(
+                  value: _displayProgress,
+                  strokeWidth: 8,
+                  backgroundColor: TuneAITheme.primarySoft,
+                  color: TuneAITheme.primary,
+                ),
+              ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.directions_car_filled_rounded,
+                    size: 36,
+                    color: TuneAITheme.primary.withValues(alpha: 0.85),
                   ),
-                  child: const Center(
-                    child: SizedBox(
-                      width: 50,
-                      height: 50,
-                      child: CircularProgressIndicator(color: TuneAITheme.accentCyan, strokeWidth: 3),
+                  const SizedBox(height: 6),
+                  Text(
+                    '$_percent%',
+                    style: GoogleFonts.outfit(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: TuneAITheme.textPrimary,
                     ),
                   ),
-                ),
-                const SizedBox(height: 36),
-                Text(
-                  'Tuning ${widget.project.title}',
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  tuning.selectedStyle?.name ?? 'AI Custom Tuning',
-                  style: const TextStyle(color: TuneAITheme.accentAmber, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 32),
-
-                // Step status text
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: TuneAITheme.surfaceElevated,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    _steps[_stepIndex],
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: TuneAITheme.textSecondary, fontSize: 13),
-                  ),
-                ),
-              ] else ...[
-                Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.red.withValues(alpha: 0.15),
-                    border: Border.all(color: Colors.red, width: 2),
-                  ),
-                  child: const Icon(Icons.error_outline, size: 50, color: Colors.red),
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  'Generation Failed',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  tuning.errorMessage ?? 'An error occurred during AI processing.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 13, height: 1.4),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: TuneAITheme.surfaceElevated,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: TuneAITheme.accentAmber.withValues(alpha: 0.4)),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.replay, color: TuneAITheme.accentAmber, size: 16),
-                      SizedBox(width: 6),
-                      Text(
-                        '1 Credit has been automatically refunded to your account.',
-                        style: TextStyle(color: TuneAITheme.accentAmber, fontSize: 12, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 32),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('BACK TO TUNING STUDIO'),
-                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 28),
+        Text(
+          'Tuning ${widget.project.title}',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.outfit(fontSize: 20, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          tuning.selectedStyle?.name ?? 'AI custom tuning',
+          style: GoogleFonts.outfit(
+            color: TuneAITheme.primary,
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+          ),
+        ),
+        const SizedBox(height: 32),
+        SoftCard(
+          child: Column(
+            children: [
+              for (var i = 0; i < _steps.length; i++) ...[
+                if (i > 0) const SizedBox(height: 14),
+                _StepRow(
+                  step: _steps[i],
+                  state: i < _stepIndex
+                      ? _StepState.done
+                      : i == _stepIndex
+                          ? _StepState.active
+                          : _StepState.pending,
                 ),
               ],
             ],
           ),
         ),
-      ),
+        const Spacer(flex: 2),
+        Text(
+          'This usually takes under a minute',
+          style: GoogleFonts.outfit(color: TuneAITheme.textTertiary, fontSize: 13),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFailure(TuningProvider tuning) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          width: 96,
+          height: 96,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: TuneAITheme.danger.withValues(alpha: 0.1),
+            border: Border.all(color: TuneAITheme.danger.withValues(alpha: 0.5)),
+          ),
+          child: const Icon(Icons.error_outline_rounded, size: 44, color: TuneAITheme.danger),
+        ),
+        const SizedBox(height: 24),
+        Text(
+          'Something went wrong',
+          style: GoogleFonts.outfit(fontSize: 22, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          tuning.errorMessage ?? 'An error occurred during AI processing.',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 14, height: 1.45),
+        ),
+        if ((tuning.errorMessage ?? '').toLowerCase().contains('refund')) ...[
+          const SizedBox(height: 16),
+          SoftCard(
+            color: TuneAITheme.warning.withValues(alpha: 0.08),
+            child: Row(
+              children: [
+                const Icon(Icons.replay_rounded, color: TuneAITheme.warning, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Credits for this attempt were refunded.',
+                    style: GoogleFonts.outfit(
+                      color: TuneAITheme.warning,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 32),
+        PrimaryButton(
+          label: 'Back to studio',
+          onPressed: () {
+            context.read<TuningProvider>().resetTuningStudio();
+            Navigator.of(context).pop();
+          },
+        ),
+        const SizedBox(height: 12),
+        TextButton(
+          onPressed: () async {
+            context.read<TuningProvider>().resetTuningStudio();
+            await _startGeneration();
+          },
+          child: Text('Retry', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        ),
+      ],
+    );
+  }
+}
+
+enum _StepState { pending, active, done }
+
+class _ProgressStep {
+  final String label;
+  final IconData icon;
+  const _ProgressStep(this.label, this.icon);
+}
+
+class _StepRow extends StatelessWidget {
+  final _ProgressStep step;
+  final _StepState state;
+
+  const _StepRow({required this.step, required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final Color iconColor;
+    final Widget trailing;
+    switch (state) {
+      case _StepState.done:
+        iconColor = TuneAITheme.success;
+        trailing = const Icon(Icons.check_circle_rounded, color: TuneAITheme.success, size: 22);
+      case _StepState.active:
+        iconColor = TuneAITheme.primary;
+        trailing = const SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(strokeWidth: 2.2),
+        );
+      case _StepState.pending:
+        iconColor = TuneAITheme.textTertiary;
+        trailing = Icon(Icons.radio_button_unchecked, color: TuneAITheme.textTertiary.withValues(alpha: 0.6), size: 20);
+    }
+
+    return Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: iconColor.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(step.icon, color: iconColor, size: 22),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            step.label,
+            style: GoogleFonts.outfit(
+              fontWeight: state == _StepState.active ? FontWeight.w700 : FontWeight.w500,
+              color: state == _StepState.pending ? TuneAITheme.textSecondary : TuneAITheme.textPrimary,
+            ),
+          ),
+        ),
+        trailing,
+      ],
     );
   }
 }

@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/car_project.dart';
+import '../models/generation_request.dart';
 import '../providers/garage_provider.dart';
+import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/authenticated_image.dart';
+import '../widgets/ui_kit.dart';
 import 'image_picker_screen.dart';
 import 'project_detail_screen.dart';
 import 'tuning_studio_screen.dart';
@@ -24,6 +28,7 @@ class _GarageScreenState extends State<GarageScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<GarageProvider>().fetchProjects();
+      context.read<TuningProvider>().fetchHistory();
     });
   }
 
@@ -36,7 +41,6 @@ class _GarageScreenState extends State<GarageScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: TuneAITheme.surfaceElevated,
         title: const Text('Add Vehicle to Garage'),
         content: SingleChildScrollView(
           child: Column(
@@ -68,7 +72,7 @@ class _GarageScreenState extends State<GarageScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('CANCEL', style: TextStyle(color: TuneAITheme.textSecondary)),
+            child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -93,167 +97,372 @@ class _GarageScreenState extends State<GarageScreen> {
                 }
               }
             },
-            child: const Text('CREATE VEHICLE'),
+            child: const Text('Create vehicle'),
           ),
         ],
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final garage = context.watch<GarageProvider>();
-    final apiService = context.read<ApiService>();
+  int _designCount(String projectId, List<GenerationRequest> history) {
+    return history.where((h) => h.carProjectId == projectId && h.isCompleted).length;
+  }
 
-    final filteredProjects = garage.projects.where((p) => p.isArchived == _showArchived).toList();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('My Garage'),
+  Future<void> _confirmDelete(CarProject project) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete vehicle?'),
+        content: Text('Remove "${project.title}" from your garage? This cannot be undone.'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: 'Add Vehicle',
-            onPressed: _showAddProjectDialog,
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: TuneAITheme.danger),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
           ),
         ],
       ),
+    );
+    if (confirmed == true && mounted) {
+      await context.read<GarageProvider>().deleteProject(project.id);
+    }
+  }
+
+  Future<void> _toggleArchive(CarProject project) async {
+    await context.read<GarageProvider>().updateProject(
+          project.id,
+          isArchived: !project.isArchived,
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final garage = context.watch<GarageProvider>();
+    final tuning = context.watch<TuningProvider>();
+    final apiService = context.read<ApiService>();
+
+    final filteredProjects = garage.projects.where((p) => p.isArchived == _showArchived).toList();
+    final activeCount = garage.projects.where((p) => !p.isArchived).length;
+    final archivedCount = garage.projects.where((p) => p.isArchived).length;
+
+    return Scaffold(
+      backgroundColor: TuneAITheme.background,
+      appBar: AppBar(
+        title: Text('My Garage', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+      ),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Filter Tabs
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
             child: Row(
               children: [
-                ChoiceChip(
-                  label: Text('Active (${garage.projects.where((p) => !p.isArchived).length})'),
+                FilterChip(
+                  label: Text('Active ($activeCount)'),
                   selected: !_showArchived,
-                  selectedColor: TuneAITheme.accentCyan,
-                  backgroundColor: TuneAITheme.surfaceElevated,
-                  labelStyle: TextStyle(color: !_showArchived ? Colors.black : Colors.white, fontWeight: FontWeight.bold),
                   onSelected: (val) {
                     if (val) setState(() => _showArchived = false);
                   },
+                  selectedColor: TuneAITheme.primarySoft,
+                  checkmarkColor: TuneAITheme.primary,
+                  labelStyle: GoogleFonts.outfit(
+                    fontWeight: FontWeight.w600,
+                    color: !_showArchived ? TuneAITheme.primary : TuneAITheme.textSecondary,
+                  ),
                 ),
                 const SizedBox(width: 8),
-                ChoiceChip(
-                  label: Text('Archived (${garage.projects.where((p) => p.isArchived).length})'),
+                FilterChip(
+                  label: Text('Archived ($archivedCount)'),
                   selected: _showArchived,
-                  selectedColor: TuneAITheme.accentCyan,
-                  backgroundColor: TuneAITheme.surfaceElevated,
-                  labelStyle: TextStyle(color: _showArchived ? Colors.black : Colors.white, fontWeight: FontWeight.bold),
                   onSelected: (val) {
                     if (val) setState(() => _showArchived = true);
                   },
+                  selectedColor: TuneAITheme.primarySoft,
+                  checkmarkColor: TuneAITheme.primary,
+                  labelStyle: GoogleFonts.outfit(
+                    fontWeight: FontWeight.w600,
+                    color: _showArchived ? TuneAITheme.primary : TuneAITheme.textSecondary,
+                  ),
                 ),
               ],
             ),
           ),
           Expanded(
             child: RefreshIndicator(
-              color: TuneAITheme.accentCyan,
-              onRefresh: () => garage.fetchProjects(),
-              child: garage.isLoading
-                  ? const Center(child: CircularProgressIndicator(color: TuneAITheme.accentCyan))
-                  : filteredProjects.isEmpty
-                      ? Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.directions_car_outlined, size: 56, color: TuneAITheme.textSecondary),
-                              const SizedBox(height: 12),
-                              Text(
-                                _showArchived ? 'No archived vehicles.' : 'No active vehicles in your garage.',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                              ),
-                              const SizedBox(height: 16),
-                              if (!_showArchived)
-                                ElevatedButton.icon(
-                                  onPressed: _showAddProjectDialog,
-                                  icon: const Icon(Icons.add),
-                                  label: const Text('ADD VEHICLE'),
-                                ),
-                            ],
+              color: TuneAITheme.primary,
+              onRefresh: () async {
+                await Future.wait([
+                  garage.fetchProjects(),
+                  tuning.fetchHistory(),
+                ]);
+              },
+              child: garage.isLoading && filteredProjects.isEmpty
+                  ? const Center(child: CircularProgressIndicator())
+                  : garage.errorMessage != null && filteredProjects.isEmpty
+                      ? EmptyState(
+                          icon: Icons.cloud_off_rounded,
+                          title: 'Could not load garage',
+                          subtitle: garage.errorMessage!,
+                          action: PrimaryButton(
+                            label: 'Retry',
+                            icon: Icons.refresh_rounded,
+                            expanded: false,
+                            onPressed: () => garage.fetchProjects(),
                           ),
                         )
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(16.0),
-                          itemCount: filteredProjects.length,
-                          itemBuilder: (context, index) {
-                            final project = filteredProjects[index];
-                            return _buildGarageCard(project, apiService);
-                          },
-                        ),
+                      : filteredProjects.isEmpty
+                          ? EmptyState(
+                              icon: Icons.directions_car_outlined,
+                              title: _showArchived ? 'No archived vehicles' : 'No active vehicles',
+                              subtitle: _showArchived
+                                  ? 'Archived builds will appear here.'
+                                  : 'Add a car to start generating AI designs.',
+                              action: !_showArchived
+                                  ? PrimaryButton(
+                                      label: 'Add vehicle',
+                                      icon: Icons.add_rounded,
+                                      expanded: false,
+                                      onPressed: _showAddProjectDialog,
+                                    )
+                                  : null,
+                            )
+                          : GridView.builder(
+                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                crossAxisSpacing: 14,
+                                mainAxisSpacing: 14,
+                                childAspectRatio: 0.72,
+                              ),
+                              itemCount: filteredProjects.length + (!_showArchived ? 1 : 0),
+                              itemBuilder: (context, index) {
+                                if (!_showArchived && index == filteredProjects.length) {
+                                  return _AddNewCarCard(onTap: _showAddProjectDialog);
+                                }
+                                final project = filteredProjects[index];
+                                return _GarageProjectCard(
+                                  project: project,
+                                  designCount: _designCount(project.id, tuning.history),
+                                  apiService: apiService,
+                                  onTap: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => ProjectDetailScreen(project: project),
+                                      ),
+                                    );
+                                  },
+                                  onStudio: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => TuningStudioScreen(project: project),
+                                      ),
+                                    );
+                                  },
+                                  onUpload: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => ImagePickerScreen(project: project),
+                                      ),
+                                    );
+                                  },
+                                  onArchive: () => _toggleArchive(project),
+                                  onDelete: () => _confirmDelete(project),
+                                );
+                              },
+                            ),
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildGarageCard(CarProject project, ApiService apiService) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => ProjectDetailScreen(project: project)),
-          );
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              height: 160,
-              width: double.infinity,
-              color: TuneAITheme.surfaceElevated,
-              child: project.hasOriginalImage
-                  ? AuthenticatedImage(
-                      imageUrl: apiService.getProjectImageUrl(project.id),
-                      fit: BoxFit.cover,
-                      fallbackLabel: 'Stock Photo',
-                    )
-                  : const Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.add_a_photo_outlined, size: 40, color: TuneAITheme.textSecondary),
-                          SizedBox(height: 6),
-                          Text('Tap to upload vehicle photo', style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 12)),
-                        ],
+class _GarageProjectCard extends StatelessWidget {
+  final CarProject project;
+  final int designCount;
+  final ApiService apiService;
+  final VoidCallback onTap;
+  final VoidCallback onStudio;
+  final VoidCallback onUpload;
+  final VoidCallback onArchive;
+  final VoidCallback onDelete;
+
+  const _GarageProjectCard({
+    required this.project,
+    required this.designCount,
+    required this.apiService,
+    required this.onTap,
+    required this.onStudio,
+    required this.onUpload,
+    required this.onArchive,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SoftCard(
+      padding: EdgeInsets.zero,
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ClipRRect(
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
+                  child: project.hasOriginalImage
+                      ? AuthenticatedImage(
+                          imageUrl: apiService.getProjectImageUrl(project.id),
+                          fit: BoxFit.cover,
+                          fallbackLabel: 'Vehicle',
+                        )
+                      : Material(
+                          color: TuneAITheme.surfaceMuted,
+                          child: InkWell(
+                            onTap: onUpload,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.add_a_photo_outlined, color: TuneAITheme.textTertiary, size: 32),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Add photo',
+                                  style: GoogleFonts.outfit(
+                                    fontSize: 11,
+                                    color: TuneAITheme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: PopupMenuButton<String>(
+                    icon: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.more_horiz_rounded, size: 18),
+                    ),
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'studio':
+                          onStudio();
+                          break;
+                        case 'upload':
+                          onUpload();
+                          break;
+                        case 'archive':
+                          onArchive();
+                          break;
+                        case 'delete':
+                          onDelete();
+                          break;
+                      }
+                    },
+                    itemBuilder: (ctx) => [
+                      const PopupMenuItem(value: 'studio', child: Text('Open studio')),
+                      const PopupMenuItem(value: 'upload', child: Text('Upload photo')),
+                      PopupMenuItem(
+                        value: 'archive',
+                        child: Text(project.isArchived ? 'Unarchive' : 'Archive'),
+                      ),
+                      const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  project.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  project.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.outfit(fontSize: 11, color: TuneAITheme.textSecondary),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(Icons.auto_awesome_rounded, size: 14, color: TuneAITheme.primary),
+                    const SizedBox(width: 4),
+                    Text(
+                      '$designCount designs',
+                      style: GoogleFonts.outfit(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: TuneAITheme.primary,
                       ),
                     ),
+                  ],
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(project.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-                        const SizedBox(height: 4),
-                        Text(project.displayName, style: const TextStyle(color: TuneAITheme.textSecondary, fontSize: 13)),
-                      ],
-                    ),
-                  ),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    ),
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => TuningStudioScreen(project: project)),
-                      );
-                    },
-                    child: const Text('OPEN STUDIO', style: TextStyle(fontSize: 12)),
-                  ),
-                ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AddNewCarCard extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _AddNewCarCard({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: TuneAITheme.primary.withValues(alpha: 0.45), width: 1.5),
+            color: TuneAITheme.primarySoft.withValues(alpha: 0.35),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: TuneAITheme.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: TuneAITheme.primary.withValues(alpha: 0.3)),
+                ),
+                child: const Icon(Icons.add_rounded, color: TuneAITheme.primary, size: 28),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Text(
+                'Add New Car',
+                style: GoogleFonts.outfit(fontWeight: FontWeight.w700, color: TuneAITheme.primary),
+              ),
+            ],
+          ),
         ),
       ),
     );

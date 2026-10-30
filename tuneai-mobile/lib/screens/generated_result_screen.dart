@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/car_project.dart';
@@ -6,8 +7,11 @@ import '../models/generation_request.dart';
 import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/authenticated_image.dart';
+import '../widgets/ui_kit.dart';
 import 'before_after_screen.dart';
+import 'generation_progress_screen.dart';
 import 'save_share_screen.dart';
+import 'tuning_options_screen.dart';
 
 class GeneratedResultScreen extends StatefulWidget {
   final CarProject project;
@@ -28,6 +32,14 @@ class GeneratedResultScreen extends StatefulWidget {
 class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
   bool _isFavorite = false;
 
+  void _openSaveShare() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SaveShareScreen(project: widget.project, imageId: widget.imageId),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final apiService = context.read<ApiService>();
@@ -35,96 +47,131 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
     final imageUrl = apiService.getGeneratedImageUrl(widget.imageId);
 
     return Scaffold(
+      backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: Text('${widget.project.title} • AI Concept'),
-        actions: [
-          IconButton(
-            icon: Icon(_isFavorite ? Icons.favorite : Icons.favorite_border, color: _isFavorite ? Colors.red : Colors.white),
-            onPressed: () async {
-              final newFav = await tuning.toggleFavorite(widget.imageId);
-              setState(() => _isFavorite = newFav);
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.share_outlined),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => SaveShareScreen(project: widget.project, imageId: widget.imageId),
-                ),
-              );
-            },
-          ),
-        ],
+        title: Text('Your result', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // High-Res Generated Image Container
-            Container(
-              height: 380,
-              width: double.infinity,
-              color: TuneAITheme.surfaceElevated,
-              child: AuthenticatedImage(
-                imageUrl: imageUrl,
-                fit: BoxFit.cover,
-                fallbackLabel: 'AI Concept Render',
-                fallbackIcon: Icons.auto_awesome,
+            SoftCard(
+              padding: EdgeInsets.zero,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: SizedBox(
+                  height: 340,
+                  width: double.infinity,
+                  child: AuthenticatedImage(
+                    imageUrl: imageUrl,
+                    fit: BoxFit.cover,
+                    fallbackLabel: 'AI concept render',
+                    fallbackIcon: Icons.auto_awesome_rounded,
+                  ),
+                ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(20.0),
+              padding: const EdgeInsets.only(top: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        widget.request.style,
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
+                      Expanded(
+                        child: Text(
+                          widget.request.style,
+                          style: GoogleFonts.outfit(fontSize: 22, fontWeight: FontWeight.w800),
+                        ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
-                          color: TuneAITheme.surfaceElevated,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: TuneAITheme.accentCyan.withValues(alpha: 0.5)),
+                          color: TuneAITheme.primarySoft,
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           widget.request.resolution,
-                          style: const TextStyle(color: TuneAITheme.accentCyan, fontSize: 11, fontWeight: FontWeight.bold),
+                          style: GoogleFonts.outfit(
+                            color: TuneAITheme.primary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(
-                    '${widget.project.displayName} Concept',
-                    style: const TextStyle(color: TuneAITheme.textSecondary, fontSize: 14),
+                    '${widget.project.displayName} · AI concept',
+                    style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 14),
+                  ),
+                  if (widget.request.targetParts != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      widget.request.targetParts!,
+                      style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 13, height: 1.4),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  SoftCard(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _IconAction(
+                          icon: Icons.download_rounded,
+                          label: 'Download',
+                          onTap: _openSaveShare,
+                        ),
+                        _IconAction(
+                          icon: Icons.share_outlined,
+                          label: 'Share',
+                          onTap: _openSaveShare,
+                        ),
+                        _IconAction(
+                          icon: _isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          label: 'Favorite',
+                          color: _isFavorite ? TuneAITheme.danger : TuneAITheme.textPrimary,
+                          onTap: () async {
+                            final newFav = await tuning.toggleFavorite(widget.imageId);
+                            if (mounted) setState(() => _isFavorite = newFav);
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 16),
-
-                  if (widget.request.targetParts != null) ...[
-                    const Text('Modifications Applied:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                    const SizedBox(height: 6),
-                    Text(widget.request.targetParts!, style: const TextStyle(color: TuneAITheme.textSecondary, fontSize: 13)),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // Action Buttons
+                  PrimaryButton(
+                    label: 'Generate again',
+                    icon: Icons.refresh_rounded,
+                    onPressed: () {
+                      Navigator.of(context).pushReplacement(
+                        MaterialPageRoute(
+                          builder: (_) => GenerationProgressScreen(project: widget.project),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
-                      if (widget.project.hasOriginalImage)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const TuningOptionsScreen()),
+                            );
+                          },
+                          icon: const Icon(Icons.tune_rounded, size: 20),
+                          label: const Text('Edit options'),
+                        ),
+                      ),
+                      if (widget.project.hasOriginalImage) ...[
+                        const SizedBox(width: 10),
                         Expanded(
                           child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: Color(0xFF3A4456)),
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
                             onPressed: () {
                               Navigator.of(context).push(
                                 MaterialPageRoute(
@@ -135,27 +182,59 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
                                 ),
                               );
                             },
-                            icon: const Icon(Icons.compare_arrows),
-                            label: const Text('COMPARE BEFORE/AFTER'),
+                            icon: const Icon(Icons.compare_arrows_rounded, size: 20),
+                            label: const Text('Before / after'),
                           ),
                         ),
-                      if (widget.project.hasOriginalImage) const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => SaveShareScreen(project: widget.project, imageId: widget.imageId),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.download),
-                          label: const Text('SAVE & SHARE'),
-                        ),
-                      ),
+                      ],
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  PrimaryButton(
+                    label: 'Save & share',
+                    icon: Icons.ios_share_rounded,
+                    onPressed: _openSaveShare,
+                  ),
                 ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IconAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color? color;
+
+  const _IconAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          children: [
+            Icon(icon, color: color ?? TuneAITheme.primary, size: 26),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: GoogleFonts.outfit(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: TuneAITheme.textSecondary,
               ),
             ),
           ],

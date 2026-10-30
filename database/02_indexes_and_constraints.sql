@@ -6,6 +6,11 @@
 --       are kept out of non-clustered indexes to optimize metadata scans.
 -- ============================================================================
 
+-- Required for filtered indexes (e.g. IX_Users_RefreshToken). sqlcmd defaults can leave this OFF.
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+GO
+
 -- Index on Users by Email
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_Users_Email' AND object_id = OBJECT_ID(N'dbo.Users'))
 BEGIN
@@ -84,6 +89,24 @@ BEGIN
     CREATE NONCLUSTERED INDEX IX_Purchases_UserId_CreatedAtUtc
     ON dbo.Purchases (UserId ASC, CreatedAtUtc DESC)
     INCLUDE (PackageId, CreditsAdded, PricePaid, Currency, PaymentProvider, Status);
+END
+GO
+
+-- Prevent concurrent replay of the same store receipt / external transaction id
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UQ_Purchases_Provider_ExternalTxn' AND object_id = OBJECT_ID(N'dbo.Purchases'))
+BEGIN
+    CREATE UNIQUE NONCLUSTERED INDEX UQ_Purchases_Provider_ExternalTxn
+    ON dbo.Purchases (PaymentProvider ASC, ExternalTransactionId ASC)
+    WHERE ExternalTransactionId IS NOT NULL;
+END
+GO
+
+-- Prevent duplicate refunds for the same generation request
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UQ_CreditTransactions_Refund_GenerationRequestId' AND object_id = OBJECT_ID(N'dbo.CreditTransactions'))
+BEGIN
+    CREATE UNIQUE NONCLUSTERED INDEX UQ_CreditTransactions_Refund_GenerationRequestId
+    ON dbo.CreditTransactions (GenerationRequestId ASC)
+    WHERE GenerationRequestId IS NOT NULL AND TransactionType = N'Refund';
 END
 GO
 

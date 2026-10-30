@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using TuneAI.Backend.Configuration;
@@ -17,15 +18,21 @@ public class AuthService : IAuthService
 {
     private readonly TuneAIDbContext _dbContext;
     private readonly JwtOptions _jwtOptions;
+    private readonly AdminSetupOptions _adminSetupOptions;
+    private readonly IHostEnvironment _environment;
     private readonly ILogger<AuthService> _logger;
 
     public AuthService(
         TuneAIDbContext dbContext,
         IOptions<JwtOptions> jwtOptions,
+        IOptions<AdminSetupOptions> adminSetupOptions,
+        IHostEnvironment environment,
         ILogger<AuthService> logger)
     {
         _dbContext = dbContext;
         _jwtOptions = jwtOptions.Value;
+        _adminSetupOptions = adminSetupOptions?.Value ?? new AdminSetupOptions();
+        _environment = environment;
         _logger = logger;
     }
 
@@ -282,6 +289,20 @@ public class AuthService : IAuthService
         if (adminExists)
         {
             throw new InvalidOperationException("Initial administrator account already exists. Administrator setup is permanently locked.");
+        }
+
+        var configuredSecret = _adminSetupOptions.SetupSecret?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(configuredSecret))
+        {
+            if (!_environment.IsDevelopment())
+            {
+                throw new InvalidOperationException("Administrator setup is disabled because AdminSetup:SetupSecret is not configured.");
+            }
+        }
+        else if (!string.Equals(configuredSecret, dto.SetupSecret?.Trim(), StringComparison.Ordinal))
+        {
+            _logger.LogWarning("Rejected admin setup attempt due to invalid SetupSecret.");
+            throw new UnauthorizedAccessException("Invalid administrator setup secret.");
         }
 
         if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.Password))

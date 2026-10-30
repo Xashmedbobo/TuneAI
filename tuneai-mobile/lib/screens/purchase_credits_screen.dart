@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/credit_package.dart';
 import '../providers/auth_provider.dart';
 import '../providers/credits_provider.dart';
+import '../widgets/ui_kit.dart';
 
 class PurchaseCreditsScreen extends StatefulWidget {
   const PurchaseCreditsScreen({super.key});
@@ -14,7 +16,7 @@ class PurchaseCreditsScreen extends StatefulWidget {
 
 class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
   CreditPackage? _selectedPackage;
-  String _paymentProvider = 'AppleInAppPurchase'; // AppleInAppPurchase, GooglePlayBilling, Stripe, Simulated
+  String _paymentProvider = 'AppleInAppPurchase';
   bool _isProcessing = false;
 
   @override
@@ -23,7 +25,12 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final credits = context.read<CreditsProvider>();
       if (credits.packages.isNotEmpty) {
-        setState(() => _selectedPackage = credits.packages.firstWhere((p) => p.isPopular, orElse: () => credits.packages.first));
+        setState(
+          () => _selectedPackage = credits.packages.firstWhere(
+            (p) => p.isPopular,
+            orElse: () => credits.packages.first,
+          ),
+        );
       }
     });
   }
@@ -40,30 +47,30 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
       setState(() => _isProcessing = false);
 
       if (success) {
-        // Update user credits in auth provider
         context.read<AuthProvider>().updateCreditsLocally(credits.balance);
 
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
-            backgroundColor: TuneAITheme.surfaceElevated,
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.check_circle, color: Colors.green),
-                SizedBox(width: 8),
-                Text('Purchase Complete!'),
+                const Icon(Icons.check_circle_rounded, color: TuneAITheme.success),
+                const SizedBox(width: 8),
+                Text('Purchase complete', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
               ],
             ),
             content: Text(
-              'Successfully added ${_selectedPackage!.credits} credits to your account. Your new balance is ${credits.balance} credits.',
+              'Successfully added ${_selectedPackage!.credits} credits. Your new balance is ${credits.balance} credits.',
+              style: GoogleFonts.outfit(height: 1.4),
             ),
             actions: [
-              ElevatedButton(
+              PrimaryButton(
+                label: 'Continue tuning',
+                expanded: false,
                 onPressed: () {
                   Navigator.of(ctx).pop();
                   Navigator.of(context).pop();
                 },
-                child: const Text('READY TO TUNE'),
               ),
             ],
           ),
@@ -72,7 +79,7 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(credits.errorMessage ?? 'Payment failed.'),
-            backgroundColor: Colors.red,
+            backgroundColor: TuneAITheme.danger,
           ),
         );
       }
@@ -85,148 +92,157 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Purchase Credits'),
+        title: Text('Buy Credits', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.all(20),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Choose Credit Package',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '1 Credit = 1 Full High-Resolution AI Image-to-Image Concept Tuning Render',
-              style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 13),
+            const GradientHeroBanner(
+              title: 'Fuel your garage',
+              subtitle: '1 credit = 1 full high-resolution AI tuning render',
             ),
             const SizedBox(height: 20),
-
-            ...credits.packages.map((pkg) {
-              final isSelected = _selectedPackage?.id == pkg.id;
-              return Card(
-                margin: const EdgeInsets.only(bottom: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(
-                    color: isSelected ? TuneAITheme.accentAmber : const Color(0xFF2C3240),
-                    width: isSelected ? 2 : 1,
-                  ),
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => setState(() => _selectedPackage = pkg),
-                  child: Padding(
-                    padding: const EdgeInsets.all(18.0),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: isSelected ? TuneAITheme.accentAmber.withValues(alpha: 0.2) : TuneAITheme.surfaceElevated,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(Icons.bolt, color: isSelected ? TuneAITheme.accentAmber : TuneAITheme.textSecondary, size: 28),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(pkg.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                                  if (pkg.isPopular) ...[
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: TuneAITheme.accentAmber,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: const Text('POPULAR', style: TextStyle(color: Colors.black, fontSize: 9, fontWeight: FontWeight.bold)),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text('${pkg.credits} Tuning Credits', style: const TextStyle(color: TuneAITheme.textSecondary, fontSize: 13)),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          '\$${pkg.price.toStringAsFixed(2)}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.white),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
-            const SizedBox(height: 20),
-
-            const Text(
-              'Store Billing & Payment System',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Text(
+              'Simulated purchases work in Development/Test. Store billing verification is not live yet.',
+              style: GoogleFonts.outfit(color: TuneAITheme.warning, fontSize: 12, height: 1.4),
             ),
+            const SizedBox(height: 20),
+            if (credits.packages.isEmpty)
+              const EmptyState(
+                icon: Icons.wifi_off_rounded,
+                title: 'Packages unavailable',
+                subtitle: 'Check API connectivity in Settings and try again.',
+              )
+            else
+              ...credits.packages.map((pkg) => _packageCard(pkg)),
+            const SizedBox(height: 20),
+            const SectionTitle(title: 'Payment method'),
             const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: TuneAITheme.surfaceElevated,
-                borderRadius: BorderRadius.circular(12),
-              ),
+            SoftCard(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: Column(
                 children: [
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      _paymentProvider == 'AppleInAppPurchase' ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                      color: _paymentProvider == 'AppleInAppPurchase' ? TuneAITheme.accentCyan : TuneAITheme.textSecondary,
+                  RadioListTile<String>(
+                    value: 'AppleInAppPurchase',
+                    groupValue: _paymentProvider,
+                    activeColor: TuneAITheme.primary,
+                    title: Text(
+                      'App Store / Google Play',
+                      style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14),
                     ),
-                    title: const Text('Apple App Store Billing / Google Play In-App Purchase'),
-                    subtitle: const Text('Native secure store account checkout', style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 11)),
-                    onTap: () => setState(() => _paymentProvider = 'AppleInAppPurchase'),
+                    subtitle: Text(
+                      'Native secure store checkout',
+                      style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 11),
+                    ),
+                    onChanged: (v) => setState(() => _paymentProvider = v!),
                   ),
-                  const Divider(color: Color(0xFF2C3240)),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      _paymentProvider == 'Simulated' ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                      color: _paymentProvider == 'Simulated' ? TuneAITheme.accentCyan : TuneAITheme.textSecondary,
+                  Divider(height: 1, color: TuneAITheme.border.withValues(alpha: 0.6)),
+                  RadioListTile<String>(
+                    value: 'Simulated',
+                    groupValue: _paymentProvider,
+                    activeColor: TuneAITheme.primary,
+                    title: Text(
+                      'Sandbox (Simulated)',
+                      style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14),
                     ),
-                    title: const Text('Developer / Sandbox Mode (Simulated)'),
-                    subtitle: const Text('Instant test credit grant for development', style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 11)),
-                    onTap: () => setState(() => _paymentProvider = 'Simulated'),
+                    subtitle: Text(
+                      'Instant test credit grant for development',
+                      style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 11),
+                    ),
+                    onChanged: (v) => setState(() => _paymentProvider = v!),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 28),
+            PrimaryButton(
+              label: _selectedPackage == null
+                  ? 'Select a package'
+                  : 'Purchase ${_selectedPackage!.credits} credits • \$${_selectedPackage!.price.toStringAsFixed(2)}',
+              icon: Icons.lock_rounded,
+              loading: _isProcessing,
+              onPressed: _selectedPackage == null || _isProcessing ? null : _handlePurchase,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-            SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: TuneAITheme.accentAmber,
-                  foregroundColor: Colors.black,
-                ),
-                onPressed: _isProcessing ? null : _handlePurchase,
-                icon: _isProcessing
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                    : const Icon(Icons.shopping_cart_checkout),
-                label: Text(
-                  _isProcessing
-                      ? 'PROCESSING PAYMENT...'
-                      : 'PURCHASE ${_selectedPackage?.credits ?? 0} CREDITS (\${_selectedPackage?.price.toStringAsFixed(2) ?? "0.00"})',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
+  Widget _packageCard(CreditPackage pkg) {
+    final isSelected = _selectedPackage?.id == pkg.id;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SoftCard(
+        onTap: () => setState(() => _selectedPackage = pkg),
+        border: Border.all(
+          color: isSelected ? TuneAITheme.primary : TuneAITheme.border,
+          width: isSelected ? 2 : 1,
+        ),
+        color: isSelected ? TuneAITheme.primarySoft.withValues(alpha: 0.35) : TuneAITheme.surface,
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: isSelected ? TuneAITheme.primary.withValues(alpha: 0.15) : TuneAITheme.surfaceMuted,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                Icons.bolt_rounded,
+                color: isSelected ? TuneAITheme.primary : TuneAITheme.textTertiary,
+                size: 28,
               ),
             ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        '${pkg.credits} credits',
+                        style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 16),
+                      ),
+                      if (pkg.isPopular) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: TuneAITheme.primary,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            'Most Popular',
+                            style: GoogleFonts.outfit(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (pkg.name.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(pkg.name, style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12)),
+                  ],
+                ],
+              ),
+            ),
+            Text(
+              '\$${pkg.price.toStringAsFixed(2)}',
+              style: GoogleFonts.outfit(fontWeight: FontWeight.w800, fontSize: 18, color: TuneAITheme.primary),
+            ),
+            if (isSelected) ...[
+              const SizedBox(width: 8),
+              const Icon(Icons.check_circle_rounded, color: TuneAITheme.primary),
+            ],
           ],
         ),
       ),

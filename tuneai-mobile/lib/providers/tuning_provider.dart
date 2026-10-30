@@ -12,7 +12,7 @@ class TuningProvider extends ChangeNotifier {
 
   List<TuningStyle> _styles = [];
   TuningStyle? _selectedStyle;
-  final Set<String> _selectedParts = {'Widebody Fenders', 'Custom Forged Wheels'};
+  final Set<String> _selectedParts = {'Widebody', 'Custom Forged Wheels'};
   String _customPrompt = '';
 
   TuningState _state = TuningState.idle;
@@ -97,6 +97,15 @@ class TuningProvider extends ChangeNotifier {
       );
 
       _currentRequest = request;
+      if (!request.isCompleted || request.generatedImageIds.isEmpty) {
+        _errorMessage = request.errorMessage?.isNotEmpty == true
+            ? request.errorMessage!
+            : 'Generation did not complete with an image (status: ${request.status}).';
+        _state = TuningState.failed;
+        notifyListeners();
+        return request;
+      }
+
       _state = TuningState.completed;
       _history.insert(0, request);
       notifyListeners();
@@ -107,6 +116,12 @@ class TuningProvider extends ChangeNotifier {
       notifyListeners();
       return null;
     }
+  }
+
+  void markGenerationIncomplete(String message) {
+    _errorMessage = message;
+    _state = TuningState.failed;
+    notifyListeners();
   }
 
   Future<void> fetchHistory() async {

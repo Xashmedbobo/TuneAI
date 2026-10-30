@@ -18,15 +18,22 @@ The database is designed with high data integrity, strict referential relationsh
 Run the scripts against Microsoft SQL Server in the following sequence:
 
 ```bash
+# Create database (LocalDB example)
+sqlcmd -S "(localdb)\mssqllocaldb" -d master -Q "IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE name = 'TuneAIDb') CREATE DATABASE TuneAIDb;"
+
 # 1. Base tables, primary keys, and foreign keys
-sqlcmd -S <server> -d TuneAIDb -i 01_schema.sql
+sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 01_schema.sql
 
 # 2. Performance indexes and constraints
-sqlcmd -S <server> -d TuneAIDb -i 02_indexes_and_constraints.sql
+sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 02_indexes_and_constraints.sql
 
-# 3. Optional sample test data
-sqlcmd -S <server> -d TuneAIDb -i 03_seed_data.sql
+# 3. Optional sample test data (LOCAL DEVELOPMENT ONLY)
+sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 03_seed_data.sql
 ```
+
+### SQL Server cascade-path note
+
+`CreditTransactions` references `GenerationRequests` and `Purchases` with `ON DELETE NO ACTION` (not `SET NULL` / `CASCADE`). SQL Server rejects multiple cascade paths from `Users` through those tables into the credit ledger. Application services manage ledger rows explicitly.
 
 ## Binary Storage Architecture Note
 Image binary data (`VARBINARY(MAX)`) is stored directly in SQL Server tables (`CarProjects.OriginalImageData` and `GeneratedImages.ImageData`). In production with large datasets, SQL Server FILESTREAM or an external BLOB tiered strategy can be enabled without breaking the logical schema.

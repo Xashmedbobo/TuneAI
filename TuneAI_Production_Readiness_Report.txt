@@ -1,0 +1,497 @@
+================================================================================
+TUNEAI — PRODUCTION READINESS AUDIT REPORT
+Generated: 2026-10-31 (local audit session)
+Root: D:\MYOFFICE\TuneAI
+Auditor roles covered: Flutter, ASP.NET Core, SQL Server, QA, DevOps
+================================================================================
+
+STATUS LEGEND USED BELOW:
+  VERIFIED            — Inspected and exercised locally with passing evidence
+  PARTIALLY VERIFIED  — Code present / partially tested; external proof missing
+  NOT VERIFIED        — Exists in code but was not run end-to-end this session
+  BLOCKED             — Cannot complete without credentials, device, or approval
+  NOT IMPLEMENTED     — Missing from the codebase
+
+OVERALL VERDICT
+---------------
+The project is NOT production-ready for public store / live monetization /
+paid OpenAI traffic. It IS safe for continued LOCAL and controlled QA testing
+on Android debug builds against LocalDB, with simulated purchases gated in
+non-Development environments.
+
+Critical production blockers remain: committed development JWT material,
+no Google Play / App Store receipt verification, OpenAI API key not configured,
+CORS AllowAnyOrigin, release signing still debug keys, cleartext HTTP defaults.
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+
+TuneAI is a coherent Flutter + ASP.NET Core 8 + SQL Server stack for AI car
+tuning concepts with JWT auth, credits, projects, and image storage in SQL.
+
+What works locally (VERIFIED this session):
+  - Flutter: pub get, dart analyze (0 issues), flutter test 9/9, Android
+    assembleDebug BUILD SUCCESSFUL (~5m 43s).
+  - Backend: dotnet build OK, automated tests 36/36 passed (EF InMemory).
+  - LocalDB TuneAIDb reachable; additive unique indexes applied safely.
+  - Purchase simulation correctly rejected when not Development and
+    AllowSimulatedPurchases=false (unit-tested).
+  - Ownership checks on projects/images (unit-tested).
+  - OpenAI missing-key path returns API_KEY_MISSING and refunds (unit-tested).
+
+What was fixed this session (low-risk):
+  - Mobile: purchase price string, generation stuck UI, debug-only demo login
+    prefill, API URL test drift, share temp cleanup, HTTP timeouts.
+  - Backend: atomic SQL credit deduct/refund via ExecuteUpdate, magic-byte
+    image validation, SetupSecret enforcement, purchase 403 mapping, AI failure
+    HTTP status mapping, generation debit linked to request id, unique indexes
+    for external txn + refunds, RequireHttpsMetadata outside Development.
+
+What remains incomplete / blocking production:
+  - Real OpenAI paid generation (key missing) — BLOCKED
+  - Real Google Play Billing + server verification — NOT IMPLEMENTED
+  - Production secrets / CORS / rate limits / release signing — BLOCKERS
+  - Physical device E2E this session — NOT VERIFIED (ADB showed no devices)
+  - iOS device/simulator — NOT VERIFIED on Windows
+
+================================================================================
+2. INITIAL PROJECT STATE (before this session's fixes)
+================================================================================
+
+Git branch: master @ 4c904c2
+Uncommitted modifications were PRESENT and PRESERVED (plus additional audit
+fixes applied on top). Notable prior dirty paths included mobile screens,
+api_service, auth_provider, AndroidManifest, Info.plist, DbContext, database
+SQL scripts, docs, and prior audit report text files.
+
+Untracked (pre-existing): Android build report, mobile completion report,
+build_debug.ps1, media_export_service.dart, several mobile unit tests.
+
+Stack observed:
+  Mobile: tuneai-mobile (Flutter, provider, http, shared_preferences, gal,
+          share_plus, image_picker)
+  Backend: TuneAI.Backend (.NET 8 Web API, EF Core SQL Server, BCrypt, JWT)
+  Tests:   TuneAI.Backend.Tests (InMemory) + Flutter unit/widget tests
+  Database: SQL scripts in database/ (no EF Migrations folder)
+  AI:      OpenAI Image API client in OpenAIService
+  Billing: Config packages + Simulated / unverified store path
+
+Prior reports referenced (no secrets copied):
+  TuneAI_Audit_Report.txt, TuneAI_Foundation_Report.txt,
+  TuneAI_Mobile_Completion_Report.txt, TuneAI_Android_Build_Report.txt
+
+================================================================================
+3. MOBILE AUDIT RESULTS
+================================================================================
+
+Flows present: splash, onboarding, login/register, session restore, refresh on
+401, logout, delete account, profile, garage/projects, image upload, tuning
+studio, generation progress, results, before/after, save/share, credits /
+purchase UI, settings (custom API URL), help/legal, in-app notifications.
+
+Status by area:
+  App init / splash                 PARTIALLY VERIFIED (widget test OK)
+  Auth / token refresh              PARTIALLY VERIFIED (unit + code review)
+  Token storage                     SharedPreferences — NOT production-grade
+  Projects / upload                 PARTIALLY VERIFIED (API client present)
+  AI generation UI                  PARTIALLY VERIFIED (stuck-state FIXED)
+  Credits / purchase UI             PARTIALLY VERIFIED (simulated client path)
+  Gallery save / share              PARTIALLY VERIFIED (code + empty payload tests)
+  Permissions (camera/photos)       NOT VERIFIED on device this session
+  Offline / network failure UX      PARTIALLY VERIFIED (timeouts ADDED)
+  Android config                    VERIFIED build; cleartext still enabled
+  iOS config                        NOT VERIFIED on Windows
+  API base URL                      localhost/127.0.0.1:5000/api (dev default)
+
+Issues fixed this session:
+  - Purchase button showed literal "\${...}" — FIXED (now $price)
+  - Generation progress could spin forever on non-completed responses — FIXED
+  - Demo credentials prefilled for all builds — FIXED (kDebugMode only)
+  - api_constants_test expected localhost/10.0.2.2 vs 127.0.0.1 — FIXED test
+  - Share temp file not deleted — FIXED (finally cleanup)
+  - No HTTP timeouts — FIXED (30s default / 90s upload / 150s generate)
+
+Remaining mobile gaps (not fixed — product / larger change):
+  - No flutter_secure_storage for tokens
+  - No real in_app_purchase plugin
+  - Archive tab UI without includeArchived / archive actions
+  - Release signing uses debug keys
+  - Cleartext HTTP + Settings URL editor (dev-oriented)
+  - Theme toggle no-op; bottom-nav index quirks; favorite initial state
+  - Controller dispose gaps in some dialogs
+
+================================================================================
+4. BACKEND AUDIT RESULTS
+================================================================================
+
+Architecture: JWT Bearer + refresh rotation, BCrypt passwords, EF Core mapped
+to SQL Server TuneAIDb, sync generate (deduct → OpenAI → persist or refund),
+config-driven credit packages, Swagger Development-only.
+
+Auth / JWT                         PARTIALLY VERIFIED (unit tests + code)
+Refresh rotation / logout revoke   PARTIALLY VERIFIED (unit tests)
+Password hashing                   VERIFIED (BCrypt in tests)
+Ownership on projects/images       VERIFIED (unit tests)
+File upload validation             VERIFIED after magic-byte fix + tests
+Credit deduct / refund             PARTIALLY VERIFIED (atomic SQL path added;
+                                   InMemory path still used in unit tests)
+Purchase security gates            VERIFIED in unit tests (sim/prod reject)
+Rate limiting                      NOT IMPLEMENTED
+CORS                               AllowAnyOrigin — production BLOCKER
+Global exception middleware        NOT IMPLEMENTED (controller catches mostly)
+EF Migrations                      NOT IMPLEMENTED (SQL scripts only)
+Query-string JWT support           Present (leak risk) — Medium
+
+Fixes this session:
+  - DeductCreditsAtomicAsync / Refund use ExecuteUpdate on SQL Server
+  - Generation creates Pending request then deducts with GenerationRequestId
+  - InsufficientCreditsException → HTTP 402; AI failures → 502 (not all 402)
+  - Credits purchase InvalidOperationException → HTTP 403 (was unhandled 500)
+  - AdminSetup SetupSecret enforced; disabled in non-Dev when unset
+  - Image upload magic-byte sniff (PNG/JPEG/WebP)
+  - Unique filtered indexes: external txn + refund request id
+  - RequireHttpsMetadata = true outside Development
+
+================================================================================
+5. DATABASE AUDIT RESULTS
+================================================================================
+
+LocalDB: (localdb)\mssqllocaldb — TuneAIDb REACHABLE (VERIFIED)
+
+Tables (8): Users, CarProjects, GenerationRequests, GeneratedImages,
+CreditTransactions, Purchases, Notifications, AuditLogs
+
+Safe counts observed this session (no DML):
+  Users 3 | Purchases 2 | CreditTransactions 8
+  (other table counts previously audited; not re-dumped here)
+
+Constraints: unique email, idempotency key unique, CHECK constraints in SQL
+scripts, cascade rules aligned with EF (ledger/purchase FKs NO ACTION where
+needed to avoid multiple cascade paths).
+
+Additive indexes applied this session (VERIFIED present):
+  UQ_Purchases_Provider_ExternalTxn
+  UQ_CreditTransactions_Refund_GenerationRequestId
+  Script: database/04_unique_purchase_and_refund_indexes.sql
+  Also mirrored into database/02_indexes_and_constraints.sql for new installs.
+
+Migration model: SQL-script driven. No EF Migrations/. Drift risk remains if
+model and scripts diverge. InMemory tests do NOT prove SQL CHECKs/cascades.
+
+Destructive migrations: NOT run (per rules).
+
+================================================================================
+6. OPENAI INTEGRATION STATUS
+================================================================================
+
+1) Code-level verification — VERIFIED
+   - Requests originate from backend OpenAIService (images/edits + generations)
+   - ApiKey from configuration (not Flutter)
+   - Timeout configurable (default 120s)
+   - Missing key → API_KEY_MISSING
+   - Error sanitizer scrubs sk-… patterns
+   - Credits deducted then refunded on failure (unit-tested)
+
+2) Mock/test verification — VERIFIED (fake IOpenAIService in TuningServiceTests)
+
+3) Actual OpenAI API verification — BLOCKED
+   - OpenAI.ApiKeyConfigured=False in tracked appsettings.json
+   - No paid generation authorized this session
+   - Default model allowlist includes gpt-image-2.5-sunburst / flare / 1.5 /
+     dall-e-2 — confirm against current OpenAI Image API docs before go-live
+
+Configuration needed (DO NOT put key in Flutter):
+  dotnet user-secrets set "OpenAI:ApiKey" "<your-key>"
+  Optionally set OpenAI:DefaultModel to a currently supported image model.
+
+================================================================================
+7. GOOGLE PLAY BILLING STATUS
+================================================================================
+
+Status: PARTIALLY IMPLEMENTED client stub + backend gate; store verification
+        NOT IMPLEMENTED.
+
+Evidence:
+  - Mobile purchase UI posts PaymentProvider (including Simulated) to API
+  - No in_app_purchase / Play Billing Library integration
+  - Backend rejects Simulated and unverified store claims when
+    !IsDevelopment() && !AllowSimulatedPurchases (unit-tested)
+  - No Google Play Developer API receipt/token verification service
+
+Implementation plan (next, requiring credentials / product decisions):
+  1. Add Flutter in_app_purchase; product IDs matching CreditPricing packages
+  2. Obtain purchaseToken / orderId from Play Billing on device
+  3. Backend: verify via Google Play Developer API (service account)
+  4. Credit only after verified purchase; keep idempotency + external txn unique
+  5. Keep Simulated disabled in Production; remove or compile-out sim UI in release
+  6. Test only with license testers — never charge real money in QA without approval
+
+Do NOT treat simulated success as a real payment.
+
+================================================================================
+8. SECURITY FINDINGS BY SEVERITY
+================================================================================
+
+CRITICAL
+  C1. Development JWT secret committed in TuneAI.Backend/appsettings.json
+      (length observed only; value not printed). Rotate before any shared /
+      production deploy; move to User Secrets / Key Vault / env.
+  C2. No server-side store receipt verification — monetization cannot go live.
+  C3. (Mitigated this session for SQL Server) Concurrent credit overspend —
+      ExecuteUpdate conditional deduct added; still rely on app-level refund
+      dedupe plus new unique SQL index.
+
+HIGH
+  H1. CORS policy AllowAnyOrigin + any header/method.
+  H2. No rate limiting on auth / generate / purchase.
+  H3. Android usesCleartextTraffic=true; mobile defaults to HTTP loopback.
+  H4. Release build signing still debug keystore (android/app/build.gradle.kts).
+  H5. Access + refresh tokens in SharedPreferences (not encrypted storage).
+  H6. JWT accepted from query string access_token (log/Referer leakage risk).
+  H7. OpenAI key empty — all real generations fail until configured (expected).
+
+MEDIUM
+  M1. Public setup-admin hardened with SetupSecret (FIXED) but empty secret
+      still allowed in Development — configure before exposing hosts.
+  M2. Deactivated users retain access JWT until expiry.
+  M3. Weak registration password policy (non-empty only).
+  M4. Auto-generated purchase idempotency keys if client omits key (mobile does
+      send a timestamp key — prefer stable client UUID per tap).
+  M5. Binary images stored in SQL VARBINARY(MAX) — ops/scale risk.
+  M6. Model IDs may not match live OpenAI catalog — verify before paid traffic.
+  M7. Settings allows custom API base URL (MITM / phishing if abused).
+
+LOW
+  L1. Health endpoint does not check DB/OpenAI.
+  L2. Default JwtOptions.Secret fallback in code if config missing.
+  L3. Theme toggle / archive UI placeholders; Settings “Production Build” label
+      misleading for local HTTP targets.
+  L4. Sync generate holds HTTP up to ~120s (capacity risk).
+
+Positive controls observed:
+  - Swagger gated to Development
+  - Simulated purchases blocked in locked Production settings
+  - Ownership filters generally consistent
+  - OpenAI error scrubbing
+  - Magic-byte upload validation (added)
+
+================================================================================
+9. FILES CHANGED AND REASON
+================================================================================
+
+Mobile:
+  tuneai-mobile/lib/screens/purchase_credits_screen.dart
+    — Fix broken price string interpolation on purchase button
+  tuneai-mobile/lib/screens/auth_screen.dart
+    — Prefill demo credentials only in kDebugMode; hide credential banner in release
+  tuneai-mobile/lib/screens/generation_progress_screen.dart
+    — Fail UI when generation returns non-completed / empty images
+  tuneai-mobile/lib/providers/tuning_provider.dart
+    — Treat non-completed generate responses as failed; markGenerationIncomplete
+  tuneai-mobile/lib/services/api_service.dart
+    — Add request timeouts (30/90/150s)
+  tuneai-mobile/lib/services/media_export_service.dart
+    — Delete share temp files in finally
+  tuneai-mobile/test/api_constants_test.dart
+    — Align expectations with 127.0.0.1:5000 defaults
+
+Backend:
+  TuneAI.Backend/Exceptions/InsufficientCreditsException.cs (new)
+    — Distinct 402 mapping for insufficient credits
+  TuneAI.Backend/Configuration/AdminSetupOptions.cs (new)
+    — SetupSecret configuration
+  TuneAI.Backend/Controllers/TuningController.cs
+    — Correct HTTP status mapping for credits vs AI failures
+  TuneAI.Backend/Controllers/CreditsController.cs
+    — Map purchase security rejections to 403
+  TuneAI.Backend/Controllers/AuthController.cs
+    — Unauthorized for bad SetupSecret
+  TuneAI.Backend/Services/Implementations/CreditService.cs
+    — SQL Server atomic ExecuteUpdate deduct/refund
+  TuneAI.Backend/Services/Implementations/TuningService.cs
+    — Create request first; link debit; null-safe prompt/style
+  TuneAI.Backend/Services/Implementations/AuthService.cs
+    — Enforce SetupSecret / disable when unset outside Development
+  TuneAI.Backend/Services/Implementations/ProjectService.cs
+    — Magic-byte image validation
+  TuneAI.Backend/Data/TuneAIDbContext.cs
+    — Unique filtered index on PaymentProvider+ExternalTransactionId
+  TuneAI.Backend/Program.cs
+    — Register AdminSetupOptions; RequireHttpsMetadata outside Development
+  TuneAI.Backend/appsettings.json / appsettings.Example.json
+    — AdminSetup section (empty / placeholder; no new secrets invented)
+  TuneAI.Backend.Tests/AuthServiceTests.cs
+    — SetupSecret / production-disabled tests; DI updates
+  TuneAI.Backend.Tests/ProjectServiceTests.cs
+    — Magic-byte tests; valid PNG fixtures
+
+Database / docs / meta:
+  database/02_indexes_and_constraints.sql
+    — Added unique purchase/refund indexes for new installs
+  database/04_unique_purchase_and_refund_indexes.sql (new)
+    — Safe additive script applied to LocalDB
+  docs/SETUP.md
+    — Document SetupSecret + index script
+  .gitignore
+    — Clarify secret handling guidance (no production secret values added)
+
+================================================================================
+10. COMMANDS EXECUTED AND ACTUAL RESULTS
+================================================================================
+
+git status / log
+  — master; many modified + untracked files present (preserved)
+
+Mobile:
+  flutter pub get
+    — Got dependencies (exit 0)
+  dart analyze
+    — No issues found! (before and after fixes)
+  flutter test (before fixes)
+    — 8 passed, 1 failed (api_constants_test URL mismatch)
+  flutter test (after fixes)
+    — All tests passed! 9/9
+  powershell -ExecutionPolicy Bypass -File .\android\build_debug.ps1
+    — BUILD SUCCESSFUL in 5m 43s (assembleDebug)
+  adb devices (via Android SDK platform-tools)
+    — "List of devices attached" with no device lines → no physical device
+
+Backend:
+  dotnet build / dotnet test (initial)
+    — Build OK; 32 passed, 0 failed
+  dotnet test (after fixes)
+    — 36 passed, 0 failed (added SetupSecret + magic-byte tests)
+
+Database:
+  sqlcmd LocalDB TuneAIDb — database reachable
+  Applied 04_unique_purchase_and_refund_indexes.sql — both UQ indexes present
+  Safe SELECT counts — Users 3, Purchases 2, CreditTransactions 8
+
+Config probe (booleans/lengths only; no secret values printed):
+  OpenAI.ApiKeyConfigured=False
+  AllowSimulatedPurchases=False (base appsettings)
+  AdminSetup.SetupSecretConfigured=False
+  ConnectionUsesLocalDb=True
+  Jwt.SecretLength=79 (committed development material — rotate for prod)
+
+================================================================================
+11. TESTS PASSED AND FAILED
+================================================================================
+
+PASSED (this session, after fixes):
+  Flutter unit/widget: 9/9
+  Backend xUnit: 36/36
+  Android :app:assembleDebug: SUCCESS
+  dart analyze: 0 issues
+
+FAILED (before fix only):
+  api_constants_test — expected localhost/10.0.2.2; actual 127.0.0.1 — FIXED
+
+NOT RUN / NOT CLAIMED:
+  Physical Android install/run this session
+  iOS build/run
+  Real OpenAI image generation
+  Real Google Play purchase
+  WebApplicationFactory / SQL Server integration test suite
+  Production deploy smoke
+
+Note: Backend automated tests use EF Core InMemory. They are NOT SQL Server
+integration tests. LocalDB schema was verified separately with safe queries.
+
+================================================================================
+12. ISSUES NOT FIXED AND WHY
+================================================================================
+
+- Real Play Billing + receipt verification: requires Google Cloud / Play Console
+  credentials and product decision — documented plan only.
+- OpenAI live call: ApiKey missing; paid call needs authorization.
+- CORS lockdown / rate limiting: environment-specific production config decision.
+- flutter_secure_storage / remove query JWT / password policy hardening:
+  broader UX/security change; deferred to avoid scope creep.
+- EF Migrations introduction: would change deployment model; SQL scripts remain
+  source of truth for now.
+- Release signing keystore: requires user-owned keystore secrets.
+- Archive feature completion / nav polish / theme toggle: non-blocking UX debt.
+- Rotate committed JWT in git history: recommend rotation; rewriting history
+  not performed (destructive / needs approval).
+
+================================================================================
+13. ITEMS REQUIRING CREDENTIALS OR USER APPROVAL
+================================================================================
+
+1. OpenAI API key via user-secrets / Key Vault (approve paid generation tests)
+2. Google Play Console + service account for purchase verification
+3. Production SQL Server connection string and JWT secret rotation
+4. AdminSetup:SetupSecret for non-Development bootstrap
+5. Android upload keystore for release builds
+6. Production HTTPS host, CORS allowlist domains
+7. Decision on default image model vs current OpenAI catalog
+8. Approval to charge / use Play license testers for IAP
+9. Physical device for permission / gallery / share E2E
+10. macOS / Xcode for iOS verification
+
+================================================================================
+14. PRODUCTION BLOCKERS
+================================================================================
+
+P1. Rotate and un-hardcode JWT (and never reuse committed development secret)
+P2. Implement Google Play (and Apple if shipping iOS) server-side verification
+P3. Configure OpenAI key + confirm supported model IDs with a controlled paid test
+P4. Replace CORS AllowAnyOrigin; enable HTTPS end-to-end; disable cleartext
+P5. Release signing with real keystore; remove debug credential UX from release
+    (debug-only prefill done; still need signing + store listing compliance)
+P6. Rate limiting on auth/generate/purchase
+P7. Production appsettings / secrets pipeline (Production file already gitignored)
+P8. Schema deploy process (documented scripts + optional EF migrations later)
+P9. Secure mobile token storage and production API base URL (HTTPS dart-define)
+
+Until P1–P6 are addressed, do NOT claim production readiness.
+
+================================================================================
+15. PRIORITIZED NEXT-STEP CHECKLIST
+================================================================================
+
+[ ] 1. Move Jwt:Secret + OpenAI:ApiKey + AdminSetup:SetupSecret to user-secrets
+       / Key Vault; rotate JWT used in any shared environment
+[ ] 2. Run controlled OpenAI generation against LocalDB with real key; confirm
+       model id and credit debit/refund on failure
+[ ] 3. Implement Google Play Billing client + backend verifier; keep Simulated
+       compile-time or Development-only
+[ ] 4. Tighten CORS to known origins; add ASP.NET rate limiting
+[ ] 5. Create Android release signing config; disable cleartext in release flavor
+[ ] 6. Add flutter_secure_storage; production --dart-define API_BASE_URL=https://…
+[ ] 7. Add at least one SQL Server integration smoke test (not InMemory)
+[ ] 8. Device E2E: login, upload, generate, save/share, purchase sandbox
+[ ] 9. Privacy Policy URL, store listing, account deletion verification
+[ ] 10. Optional: introduce EF migrations once schema process is agreed
+
+GOOGLE PLAY BILLING IMPLEMENTATION PLAN (summary)
+-------------------------------------------------
+A. Play Console: create managed products matching pack_* package IDs
+B. Flutter: in_app_purchase buy + listen to purchaseStream
+C. Send purchaseToken, productId, packageName to POST /api/credits/purchase
+D. Backend: Google.Apis.AndroidPublisher verify product purchase; reject invalid
+E. Grant credits only after Purchases.Products.Get returns Purchased; store
+   orderId as ExternalTransactionId (unique index now present)
+F. Acknowledge purchase on client after server success
+G. Test with license tester accounts only
+
+================================================================================
+SAFE FOR FURTHER TESTING?
+================================================================================
+
+YES — for local/debug continuation:
+  - Android debug APK builds
+  - Backend unit tests green
+  - LocalDB schema intact with stronger unique indexes
+  - Simulated purchases remain gated outside Development
+
+NO — for production / store / real money / unrestricted public internet exposure.
+
+Report path:
+  D:\MYOFFICE\TuneAI\TuneAI_Production_Readiness_Report.txt
+
+================================================================================
+END OF REPORT
+================================================================================

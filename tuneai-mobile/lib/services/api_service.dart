@@ -13,6 +13,10 @@ import '../models/user.dart';
 import 'auth_storage.dart';
 
 class ApiService {
+  static const Duration _defaultTimeout = Duration(seconds: 30);
+  static const Duration _uploadTimeout = Duration(seconds: 90);
+  static const Duration _generationTimeout = Duration(seconds: 150);
+
   String baseUrl;
   final http.Client _client = http.Client();
   String? _cachedToken;
@@ -33,6 +37,18 @@ class ApiService {
     if (newUrl.isNotEmpty) {
       baseUrl = newUrl.endsWith('/') ? newUrl.substring(0, newUrl.length - 1) : newUrl;
     }
+  }
+
+  Future<http.Response> _withTimeout(
+    Future<http.Response> future, {
+    Duration timeout = _defaultTimeout,
+  }) {
+    return future.timeout(
+      timeout,
+      onTimeout: () => throw Exception(
+        'Request timed out after ${timeout.inSeconds}s. Check your connection and API URL.',
+      ),
+    );
   }
 
   Uri _uri(String path, [Map<String, dynamic>? queryParameters]) {
@@ -61,9 +77,17 @@ class ApiService {
 
   Future<Uint8List> downloadImageBytes(String url) async {
     final uri = Uri.parse(url);
-    final response = await _client.get(uri, headers: await _headers());
+    final response = await _sendAuthorized(
+      (headers) => _client.get(uri, headers: headers),
+    );
     if (response.statusCode == 200) {
       return response.bodyBytes;
+    }
+    if (response.statusCode == 401) {
+      throw Exception('Session expired. Please sign in again.');
+    }
+    if (response.statusCode == 404) {
+      throw Exception('Image not found.');
     }
     throw Exception('Failed to download image (HTTP ${response.statusCode})');
   }
@@ -80,9 +104,57 @@ class ApiService {
     }
   }
 
+  /// Rotates refresh/access tokens. Returns null if the refresh token is invalid.
+  Future<Map<String, dynamic>?> refreshSession() async {
+    final refreshToken = await AuthStorage.getRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) {
+      return null;
+    }
+
+    final response = await _client.post(
+      _uri('auth/refresh'),
+      headers: await _headers(needsAuth: false),
+      body: jsonEncode({'refreshToken': refreshToken}),
+    );
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final accessToken = data['accessToken'] as String?;
+      final newRefresh = data['refreshToken'] as String?;
+      final userJson = data['user'] as Map<String, dynamic>?;
+      if (accessToken == null || newRefresh == null || userJson == null) {
+        return null;
+      }
+      final user = UserProfile.fromJson(userJson);
+      await AuthStorage.saveAuthData(
+        accessToken: accessToken,
+        refreshToken: newRefresh,
+        user: user,
+      );
+      setAuthToken(accessToken);
+      return data;
+    }
+    return null;
+  }
+
+  Future<http.Response> _sendAuthorized(
+    Future<http.Response> Function(Map<String, String> headers) send, {
+    bool allowRefresh = true,
+    Duration timeout = _defaultTimeout,
+  }) async {
+    var response = await _withTimeout(send(await _headers()), timeout: timeout);
+    if (response.statusCode == 401 && allowRefresh) {
+      final refreshed = await refreshSession();
+      if (refreshed != null) {
+        response = await _withTimeout(send(await _headers()), timeout: timeout);
+      }
+    }
+    return response;
+  }
+
   // --- 1. AUTHENTICATION ---
   Future<Map<String, dynamic>> register(String email, String password, String displayName) async {
-    final response = await _client.post(
+    final response = await _withTimeout(_client.post(
       _uri('auth/register'),
       headers: await _headers(needsAuth: false),
       body: jsonEncode({
@@ -90,7 +162,7 @@ class ApiService {
         'password': password,
         'displayName': displayName,
       }),
-    );
+    ));
 
     final data = jsonDecode(response.body);
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -100,14 +172,14 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> login(String email, String password) async {
-    final response = await _client.post(
+    final response = await _withTimeout(_client.post(
       _uri('auth/login'),
       headers: await _headers(needsAuth: false),
       body: jsonEncode({
         'email': email,
         'password': password,
       }),
-    );
+    ));
 
     final data = jsonDecode(response.body);
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -117,26 +189,30 @@ class ApiService {
   }
 
   Future<UserProfile> getProfile() async {
-    final response = await _client.get(
-      _uri('auth/profile'),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.get(_uri('auth/profile'), headers: headers),
     );
 
     if (response.statusCode == 200) {
       return UserProfile.fromJson(jsonDecode(response.body));
     }
+    if (response.statusCode == 401) {
+      throw Exception('Session expired. Please sign in again.');
+    }
     throw Exception('Failed to load profile.');
   }
 
   Future<UserProfile> updateProfile({String? displayName, String? currentPassword, String? newPassword}) async {
-    final response = await _client.put(
-      _uri('auth/profile'),
-      headers: await _headers(),
-      body: jsonEncode({
-        'displayName': displayName,
-        'currentPassword': currentPassword,
-        'newPassword': newPassword,
-      }),
+    final response = await _sendAuthorized(
+      (headers) => _client.put(
+        _uri('auth/profile'),
+        headers: headers,
+        body: jsonEncode({
+          'displayName': displayName,
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        }),
+      ),
     );
 
     if (response.statusCode == 200) {
@@ -147,22 +223,23 @@ class ApiService {
   }
 
   Future<bool> deleteAccount() async {
-    final response = await _client.delete(
-      _uri('auth/account'),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.delete(_uri('auth/account'), headers: headers),
     );
     return response.statusCode == 204 || response.statusCode == 200;
   }
 
   // --- 2. CAR PROJECTS (MY GARAGE) ---
   Future<List<CarProject>> getProjects({int page = 1, int pageSize = 30, bool includeArchived = false}) async {
-    final response = await _client.get(
-      _uri('carprojects', {
-        'page': page.toString(),
-        'pageSize': pageSize.toString(),
-        'includeArchived': includeArchived.toString(),
-      }),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.get(
+        _uri('carprojects', {
+          'page': page.toString(),
+          'pageSize': pageSize.toString(),
+          'includeArchived': includeArchived.toString(),
+        }),
+        headers: headers,
+      ),
     );
 
     if (response.statusCode == 200) {
@@ -174,9 +251,8 @@ class ApiService {
   }
 
   Future<CarProject> getProject(String projectId) async {
-    final response = await _client.get(
-      _uri('carprojects/$projectId'),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.get(_uri('carprojects/$projectId'), headers: headers),
     );
 
     if (response.statusCode == 200) {
@@ -192,16 +268,18 @@ class ApiService {
     int? year,
     String? notes,
   }) async {
-    final response = await _client.post(
-      _uri('carprojects'),
-      headers: await _headers(),
-      body: jsonEncode({
-        'title': title,
-        'make': make,
-        'model': model,
-        'year': year,
-        'notes': notes,
-      }),
+    final response = await _sendAuthorized(
+      (headers) => _client.post(
+        _uri('carprojects'),
+        headers: headers,
+        body: jsonEncode({
+          'title': title,
+          'make': make,
+          'model': model,
+          'year': year,
+          'notes': notes,
+        }),
+      ),
     );
 
     if (response.statusCode == 201 || response.statusCode == 200) {
@@ -219,17 +297,19 @@ class ApiService {
     String? notes,
     bool? isArchived,
   }) async {
-    final response = await _client.put(
-      _uri('carprojects/$projectId'),
-      headers: await _headers(),
-      body: jsonEncode({
-        'title': title,
-        'make': make,
-        'model': model,
-        'year': year,
-        'notes': notes,
-        'isArchived': isArchived,
-      }),
+    final response = await _sendAuthorized(
+      (headers) => _client.put(
+        _uri('carprojects/$projectId'),
+        headers: headers,
+        body: jsonEncode({
+          'title': title,
+          'make': make,
+          'model': model,
+          'year': year,
+          'notes': notes,
+          'isArchived': isArchived,
+        }),
+      ),
     );
 
     if (response.statusCode == 200) {
@@ -239,34 +319,40 @@ class ApiService {
   }
 
   Future<bool> deleteProject(String projectId) async {
-    final response = await _client.delete(
-      _uri('carprojects/$projectId'),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.delete(_uri('carprojects/$projectId'), headers: headers),
     );
     return response.statusCode == 204 || response.statusCode == 200;
   }
 
   Future<bool> uploadProjectImage(String projectId, Uint8List bytes, String filename) async {
-    final token = await AuthStorage.getAccessToken();
-    final request = http.MultipartRequest('POST', _uri('carprojects/$projectId/image'));
-
-    if (token != null) {
-      request.headers['Authorization'] = 'Bearer $token';
+    Future<http.Response> sendUpload() async {
+      final token = _cachedToken ?? await AuthStorage.getAccessToken();
+      final request = http.MultipartRequest('POST', _uri('carprojects/$projectId/image'));
+      if (token != null) {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
+      request.files.add(http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: filename,
+      ));
+      final streamedResponse = await request.send().timeout(_uploadTimeout);
+      return http.Response.fromStream(streamedResponse);
     }
 
-    request.files.add(http.MultipartFile.fromBytes(
-      'file',
-      bytes,
-      filename: filename,
-    ));
-
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
+    var response = await sendUpload();
+    if (response.statusCode == 401) {
+      final refreshed = await refreshSession();
+      if (refreshed != null) {
+        response = await sendUpload();
+      }
+    }
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return true;
     }
-    throw Exception('Failed to upload image. (${response.body})');
+    throw Exception('Failed to upload image.');
   }
 
   // --- 3. TUNING & AI GENERATIONS ---
@@ -290,16 +376,19 @@ class ApiService {
     String? targetParts,
     String resolution = '1024x1024',
   }) async {
-    final response = await _client.post(
-      _uri('tuning/generate'),
-      headers: await _headers(),
-      body: jsonEncode({
-        'carProjectId': carProjectId,
-        'prompt': prompt,
-        'style': style,
-        'targetParts': targetParts,
-        'resolution': resolution,
-      }),
+    final response = await _sendAuthorized(
+      (headers) => _client.post(
+        _uri('tuning/generate'),
+        headers: headers,
+        body: jsonEncode({
+          'carProjectId': carProjectId,
+          'prompt': prompt,
+          'style': style,
+          'targetParts': targetParts,
+          'resolution': resolution,
+        }),
+      ),
+      timeout: _generationTimeout,
     );
 
     final data = jsonDecode(response.body);
@@ -310,9 +399,8 @@ class ApiService {
   }
 
   Future<GenerationRequest> getTuningRequest(String requestId) async {
-    final response = await _client.get(
-      _uri('tuning/requests/$requestId'),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.get(_uri('tuning/requests/$requestId'), headers: headers),
     );
 
     if (response.statusCode == 200) {
@@ -322,12 +410,14 @@ class ApiService {
   }
 
   Future<List<GenerationRequest>> getTuningHistory({int page = 1, int pageSize = 30}) async {
-    final response = await _client.get(
-      _uri('tuning/history', {
-        'page': page.toString(),
-        'pageSize': pageSize.toString(),
-      }),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.get(
+        _uri('tuning/history', {
+          'page': page.toString(),
+          'pageSize': pageSize.toString(),
+        }),
+        headers: headers,
+      ),
     );
 
     if (response.statusCode == 200) {
@@ -339,9 +429,8 @@ class ApiService {
   }
 
   Future<bool> toggleFavorite(String imageId) async {
-    final response = await _client.post(
-      _uri('tuning/images/$imageId/favorite'),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.post(_uri('tuning/images/$imageId/favorite'), headers: headers),
     );
 
     if (response.statusCode == 200) {
@@ -353,9 +442,8 @@ class ApiService {
 
   // --- 4. CREDITS & MONETIZATION ---
   Future<int> getCreditBalance() async {
-    final response = await _client.get(
-      _uri('credits/balance'),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.get(_uri('credits/balance'), headers: headers),
     );
 
     if (response.statusCode == 200) {
@@ -366,12 +454,14 @@ class ApiService {
   }
 
   Future<List<CreditTransactionModel>> getCreditTransactions({int page = 1, int pageSize = 30}) async {
-    final response = await _client.get(
-      _uri('credits/transactions', {
-        'page': page.toString(),
-        'pageSize': pageSize.toString(),
-      }),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.get(
+        _uri('credits/transactions', {
+          'page': page.toString(),
+          'pageSize': pageSize.toString(),
+        }),
+        headers: headers,
+      ),
     );
 
     if (response.statusCode == 200) {
@@ -396,14 +486,16 @@ class ApiService {
   }
 
   Future<int> purchasePackage(String packageId, {String paymentProvider = 'Simulated'}) async {
-    final response = await _client.post(
-      _uri('credits/purchase'),
-      headers: await _headers(),
-      body: jsonEncode({
-        'packageId': packageId,
-        'paymentProvider': paymentProvider,
-        'idempotencyKey': 'IDEM-${DateTime.now().millisecondsSinceEpoch}',
-      }),
+    final response = await _sendAuthorized(
+      (headers) => _client.post(
+        _uri('credits/purchase'),
+        headers: headers,
+        body: jsonEncode({
+          'packageId': packageId,
+          'paymentProvider': paymentProvider,
+          'idempotencyKey': 'IDEM-${DateTime.now().millisecondsSinceEpoch}',
+        }),
+      ),
     );
 
     final data = jsonDecode(response.body);
@@ -415,9 +507,8 @@ class ApiService {
 
   // --- 5. NOTIFICATIONS ---
   Future<List<AppNotification>> getNotifications() async {
-    final response = await _client.get(
-      _uri('notifications'),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.get(_uri('notifications'), headers: headers),
     );
 
     if (response.statusCode == 200) {
@@ -428,9 +519,8 @@ class ApiService {
   }
 
   Future<bool> markNotificationAsRead(String id) async {
-    final response = await _client.post(
-      _uri('notifications/$id/read'),
-      headers: await _headers(),
+    final response = await _sendAuthorized(
+      (headers) => _client.post(_uri('notifications/$id/read'), headers: headers),
     );
     return response.statusCode == 200;
   }

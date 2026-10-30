@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/car_project.dart';
@@ -7,6 +8,7 @@ import '../providers/garage_provider.dart';
 import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/authenticated_image.dart';
+import '../widgets/ui_kit.dart';
 import 'generated_result_screen.dart';
 
 class GenerationHistoryScreen extends StatefulWidget {
@@ -25,6 +27,17 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
     });
   }
 
+  String _formatDate(DateTime dt) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
+  }
+
+  String _rowTitle(CarProject project, GenerationRequest item) {
+    final base = project.title.trim().isNotEmpty ? project.title : 'Custom Car';
+    final style = item.style.trim().isNotEmpty ? item.style : 'Tuning';
+    return '$base - $style';
+  }
+
   @override
   Widget build(BuildContext context) {
     final tuning = context.watch<TuningProvider>();
@@ -33,29 +46,23 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Generation History'),
+        title: Text('Generation History', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: RefreshIndicator(
-        color: TuneAITheme.accentCyan,
+        color: TuneAITheme.primary,
         onRefresh: () => tuning.fetchHistory(),
         child: tuning.isLoadingHistory
-            ? const Center(child: CircularProgressIndicator(color: TuneAITheme.accentCyan))
+            ? const Center(child: CircularProgressIndicator())
             : tuning.history.isEmpty
-                ? const Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.history_outlined, size: 54, color: TuneAITheme.textSecondary),
-                        SizedBox(height: 12),
-                        Text('No tuning generations found.', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        SizedBox(height: 6),
-                        Text('Concepts rendered in the studio will appear here.', style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 13)),
-                      ],
-                    ),
+                ? EmptyState(
+                    icon: Icons.history_rounded,
+                    title: 'No generations yet',
+                    subtitle: 'Concepts rendered in the studio will appear here with thumbnails and credit usage.',
                   )
-                : ListView.builder(
-                    padding: const EdgeInsets.all(16.0),
+                : ListView.separated(
+                    padding: const EdgeInsets.all(20),
                     itemCount: tuning.history.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
                       final item = tuning.history[index];
                       final project = garage.projects.firstWhere(
@@ -70,79 +77,113 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
                           updatedAtUtc: item.createdAtUtc,
                         ),
                       );
-
-                      return _buildHistoryCard(item, project, apiService);
+                      return _buildHistoryRow(item, project, apiService);
                     },
                   ),
       ),
     );
   }
 
-  Widget _buildHistoryCard(GenerationRequest item, CarProject project, ApiService apiService) {
+  Widget _buildHistoryRow(GenerationRequest item, CarProject project, ApiService apiService) {
     final hasImage = item.isCompleted && item.generatedImageIds.isNotEmpty;
     final imageId = hasImage ? item.generatedImageIds.first : null;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Container(
-          width: 50,
-          height: 50,
-          decoration: BoxDecoration(
-            color: TuneAITheme.surfaceElevated,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: hasImage
-              ? AuthenticatedImage(
-                  imageUrl: apiService.getGeneratedImageUrl(imageId!),
-                  fit: BoxFit.cover,
-                  borderRadius: BorderRadius.circular(8),
-                  fallbackIcon: Icons.auto_awesome,
-                  fallbackLabel: 'Concept',
-                )
-              : Icon(
-                  item.isFailed ? Icons.error_outline : Icons.pending_outlined,
-                  color: item.isFailed ? Colors.red : TuneAITheme.accentAmber,
-                ),
-        ),
-        title: Text(item.style, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(project.title, style: const TextStyle(color: TuneAITheme.textSecondary, fontSize: 12)),
-            const SizedBox(height: 2),
-            Text(
-              item.status.toUpperCase(),
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                color: item.isCompleted ? TuneAITheme.accentCyan : (item.isFailed ? Colors.redAccent : TuneAITheme.accentAmber),
+    return SoftCard(
+      onTap: () {
+        if (hasImage) {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => GeneratedResultScreen(
+                project: project,
+                request: item,
+                imageId: imageId!,
               ),
             ),
-          ],
-        ),
-        trailing: const Icon(Icons.chevron_right, color: TuneAITheme.textSecondary),
-        onTap: () {
-          if (hasImage) {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => GeneratedResultScreen(
-                  project: project,
-                  request: item,
-                  imageId: imageId!,
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Status: ${item.status}. ${item.errorMessage ?? ""}')),
+          );
+        }
+      },
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              width: 64,
+              height: 64,
+              color: TuneAITheme.surfaceMuted,
+              child: hasImage
+                  ? AuthenticatedImage(
+                      imageUrl: apiService.getGeneratedImageUrl(imageId!),
+                      fit: BoxFit.cover,
+                      width: 64,
+                      height: 64,
+                      fallbackIcon: Icons.auto_awesome_rounded,
+                      fallbackLabel: 'Concept',
+                    )
+                  : Icon(
+                      item.isFailed ? Icons.error_outline_rounded : Icons.hourglass_top_rounded,
+                      color: item.isFailed ? TuneAITheme.danger : TuneAITheme.warning,
+                    ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _rowTitle(project, item),
+                  style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 15),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-            );
-          } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Status: ${item.status}. ${item.errorMessage ?? ""}'),
-                backgroundColor: TuneAITheme.surfaceElevated,
-              ),
-            );
-          }
-        },
+                const SizedBox(height: 4),
+                Text(
+                  _formatDate(item.createdAtUtc.toLocal()),
+                  style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12),
+                ),
+                if (!item.isCompleted) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    item.status,
+                    style: GoogleFonts.outfit(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: item.isFailed ? TuneAITheme.danger : TuneAITheme.warning,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: TuneAITheme.primarySoft,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.bolt_rounded, size: 14, color: TuneAITheme.primary),
+                const SizedBox(width: 2),
+                Text(
+                  '${item.creditsCost}',
+                  style: GoogleFonts.outfit(
+                    color: TuneAITheme.primary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 4),
+          const Icon(Icons.chevron_right_rounded, color: TuneAITheme.textTertiary),
+        ],
       ),
     );
   }

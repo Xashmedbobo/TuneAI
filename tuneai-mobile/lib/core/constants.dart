@@ -1,27 +1,60 @@
 class TuneAIConstants {
   static const String appName = 'TuneAI';
-  static const String appTagline = 'AI-Powered Car Tuning Studio';
+  static const String appTagline = 'Design. Customize. Reimagine.';
 
-  // Default API configuration. Android emulator uses 10.0.2.2 to access host machine localhost.
-  static const String defaultAndroidApiBaseUrl = 'http://10.0.2.2:5000/api';
-  static const String defaultLocalApiBaseUrl = 'http://localhost:5000/api';
+  // Default API configuration.
+  // - Physical Android over USB: `adb reverse tcp:5000 tcp:5000` routes 127.0.0.1:5000 to PC.
+  // - Android emulator: 10.0.2.2 is the host-loopback alias.
+  static const String defaultAndroidApiBaseUrl = 'http://127.0.0.1:5000/api';
+  static const String defaultLocalApiBaseUrl = 'http://127.0.0.1:5000/api';
 
   static const List<String> tuningStyles = [
-    'Cyberpunk Neon',
-    'Widebody Time-Attack',
-    'JDM Midnight Racer',
-    'Off-Road Overland',
-    'Vintage Restomod',
-    'Stance & Air Suspension',
+    'Sport',
+    'JDM',
+    'Racing',
+    'Luxury',
+    'Offroad',
+    'Classic',
   ];
 
+  static const List<Map<String, String>> styleCatalog = [
+    {'id': 'sport', 'name': 'Sport', 'tag': 'Aggressive lines', 'desc': 'Sharp body lines and performance stance'},
+    {'id': 'jdm', 'name': 'JDM', 'tag': 'Street legend', 'desc': 'Japanese night racer aesthetic'},
+    {'id': 'racing', 'name': 'Racing', 'tag': 'Track ready', 'desc': 'Motorsport aero and race livery'},
+    {'id': 'luxury', 'name': 'Luxury', 'tag': 'Premium finish', 'desc': 'Elegant chrome and refined details'},
+    {'id': 'offroad', 'name': 'Offroad', 'tag': 'Adventure', 'desc': 'Lifted stance and rugged tires'},
+    {'id': 'classic', 'name': 'Classic', 'tag': 'Timeless', 'desc': 'Retro restomod character'},
+  ];
+
+  static const Map<String, List<String>> tuningPartsByCategory = {
+    'Body Kit': [
+      'Widebody',
+      'Front Bumper',
+      'Side Skirts',
+      'Rear Diffuser',
+    ],
+    'Spoiler & Wing': [
+      'GT Wing',
+      'Ducktail Spoiler',
+      'Roof Spoiler',
+    ],
+    'Wheels & Tires': [
+      'Custom Forged Wheels',
+      'Low Profile Tires',
+      'Colored Brake Calipers',
+    ],
+  };
+
   static const List<String> tuningParts = [
-    'Widebody Fenders',
-    'Carbon Fiber Splitter',
-    'GT Rear Wing',
+    'Widebody',
+    'Front Bumper',
+    'Side Skirts',
+    'Rear Diffuser',
+    'GT Wing',
+    'Ducktail Spoiler',
+    'Roof Spoiler',
     'Custom Forged Wheels',
-    'Underglow & Headlights',
-    'Custom Livery & Decals',
-    'Vented Carbon Hood',
+    'Low Profile Tires',
+    'Colored Brake Calipers',
   ];
 }

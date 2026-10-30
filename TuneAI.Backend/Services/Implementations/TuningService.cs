@@ -4,6 +4,7 @@ using TuneAI.Backend.Configuration;
 using TuneAI.Backend.Data;
 using TuneAI.Backend.Data.Entities;
 using TuneAI.Backend.DTOs;
+using TuneAI.Backend.Exceptions;
 using TuneAI.Backend.Services.Interfaces;
 
 namespace TuneAI.Backend.Services.Implementations;
@@ -79,33 +80,28 @@ public class TuningService : ITuningService
 
         var creditsCost = _pricingOptions.GenerationCostCredits > 0 ? _pricingOptions.GenerationCostCredits : 1;
 
-        // 2. Concurrency-safe atomic credit deduction
-        var deducted = await _creditService.DeductCreditsAtomicAsync(
-            userId,
-            creditsCost,
-            $"AI Tuning generation for {project.Title} ({dto.Style})",
-            null,
-            ct);
-
-        if (!deducted)
-        {
-            throw new InvalidOperationException("Insufficient credits to perform AI tuning generation. Please purchase additional credits.");
-        }
-
-        // 3. Determine request mode: Image-to-Image (if source photo exists) or Text-to-Image
+        // 2. Determine request mode: Image-to-Image (if source photo exists) or Text-to-Image
         bool hasOriginalImage = project.OriginalImageData != null && project.OriginalImageData.Length > 0;
         var requestMode = hasOriginalImage ? "ImageToImageEdit" : "TextToImagePrompt";
 
+        var promptText = (dto.Prompt ?? string.Empty).Trim();
+        var styleText = (dto.Style ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(promptText) && string.IsNullOrWhiteSpace(styleText))
+        {
+            throw new ArgumentException("A prompt or tuning style must be specified.");
+        }
+
+        // Create the request row first so the debit ledger can reference GenerationRequestId.
         var genRequest = new GenerationRequest
         {
             CarProjectId = dto.CarProjectId,
             UserId = userId,
-            Prompt = dto.Prompt.Trim(),
-            Style = dto.Style.Trim(),
+            Prompt = string.IsNullOrWhiteSpace(promptText) ? styleText : promptText,
+            Style = string.IsNullOrWhiteSpace(styleText) ? "Custom" : styleText,
             TargetParts = dto.TargetParts?.Trim(),
             Resolution = dto.Resolution ?? "1024x1024",
             RequestMode = requestMode,
-            Status = "Processing",
+            Status = "Pending",
             OpenAiModel = openAiModel,
             CreditsCost = creditsCost,
             CreatedAtUtc = DateTime.UtcNow
@@ -114,20 +110,44 @@ public class TuningService : ITuningService
         _dbContext.GenerationRequests.Add(genRequest);
         await _dbContext.SaveChangesAsync(ct);
 
+        // 3. Concurrency-safe atomic credit deduction (linked to this request)
+        var deducted = await _creditService.DeductCreditsAtomicAsync(
+            userId,
+            creditsCost,
+            $"AI Tuning generation for {project.Title} ({genRequest.Style})",
+            genRequest.Id,
+            ct);
+
+        if (!deducted)
+        {
+            genRequest.Status = "Failed";
+            genRequest.ErrorCode = "INSUFFICIENT_CREDITS";
+            genRequest.ErrorMessage = "Insufficient credits.";
+            genRequest.CompletedAtUtc = DateTime.UtcNow;
+            await _dbContext.SaveChangesAsync(ct);
+            throw new InsufficientCreditsException("Insufficient credits to perform AI tuning generation. Please purchase additional credits.");
+        }
+
+        genRequest.Status = "Processing";
+        await _dbContext.SaveChangesAsync(ct);
+
         // 4. Construct prompt preserving vehicle identity
-        var styleEnhancement = PredefinedStyles.FirstOrDefault(s => s.Id.Equals(dto.Style, StringComparison.OrdinalIgnoreCase) || s.Name.Equals(dto.Style, StringComparison.OrdinalIgnoreCase))?.PromptEnhancement ?? dto.Style;
+        var styleEnhancement = PredefinedStyles.FirstOrDefault(s =>
+                s.Id.Equals(styleText, StringComparison.OrdinalIgnoreCase) ||
+                s.Name.Equals(styleText, StringComparison.OrdinalIgnoreCase))
+            ?.PromptEnhancement ?? styleText;
         var carIdentity = $"{project.Year} {project.Make} {project.Model}".Trim();
 
         string fullTuningPrompt;
         if (hasOriginalImage)
         {
             // Identity-preserving image-to-image edit instruction
-            fullTuningPrompt = $"Modify the car in the image: Apply {styleEnhancement}. Selected modifications: {dto.TargetParts ?? "aerodynamic body styling and custom wheels"}. User details: {dto.Prompt}. Crucial instruction: Preserve the car's recognizable body proportions, perspective angle, lighting, and core vehicle silhouette while applying realistic high-end modifications.";
+            fullTuningPrompt = $"Modify the car in the image: Apply {styleEnhancement}. Selected modifications: {dto.TargetParts ?? "aerodynamic body styling and custom wheels"}. User details: {promptText}. Crucial instruction: Preserve the car's recognizable body proportions, perspective angle, lighting, and core vehicle silhouette while applying realistic high-end modifications.";
         }
         else
         {
             // Concept text-to-image prompt
-            fullTuningPrompt = $"A high-detail realistic modified tuning concept of a {carIdentity}. Style: {styleEnhancement}. Modifications: {dto.TargetParts ?? "custom aerodynamic kit and wheels"}. Details: {dto.Prompt}. Photorealistic 8K render, automotive studio lighting.";
+            fullTuningPrompt = $"A high-detail realistic modified tuning concept of a {carIdentity}. Style: {styleEnhancement}. Modifications: {dto.TargetParts ?? "custom aerodynamic kit and wheels"}. Details: {promptText}. Photorealistic 8K render, automotive studio lighting.";
         }
 
         // 5. Invoke OpenAI Image API with timeout and resilience protection

@@ -37,14 +37,21 @@ This guide details how to configure, run, and test the complete TuneAI multi-pla
    ```
 
 ### Initial Administrator Bootstrap
-Production environments start with **zero** hardcoded administrative accounts. To initialize the primary system administrator:
+Production environments start with **zero** hardcoded administrative accounts. Configure `AdminSetup:SetupSecret` (user-secrets / environment / Key Vault) before calling bootstrap. In non-Development environments an empty SetupSecret disables the endpoint entirely.
 ```powershell
+dotnet user-secrets set "AdminSetup:SetupSecret" "your-strong-one-time-bootstrap-secret"
+
 curl -X POST "http://localhost:5000/api/auth/setup-admin" `
   -H "Content-Type: application/json" `
-  -d '{"email": "admin@yourcompany.com", "password": "YourStrongPassword123!", "displayName": "System Admin"}'
+  -d '{"email": "admin@yourcompany.com", "password": "YourStrongPassword123!", "displayName": "System Admin", "setupSecret": "your-strong-one-time-bootstrap-secret"}'
 ```
 > [!IMPORTANT]
 > This endpoint is only active when zero administrators exist. Once the first administrator is created, this endpoint permanently locks to prevent unauthorized privilege escalation.
+
+Optional additive indexes (purchase replay + refund dedupe), safe to re-run:
+```powershell
+sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 04_unique_purchase_and_refund_indexes.sql
+```
 
 Local Development Seed Account:
 - **Local Dev Tuner**: `dev@tuneai.local` (Offline development account for testing garage UI)
@@ -62,7 +69,7 @@ Local Development Seed Account:
    ```powershell
    dotnet user-secrets init
    dotnet user-secrets set "OpenAI:ApiKey" "sk-your-actual-openai-api-key"
-   dotnet user-secrets set "Jwt:SecretKey" "TuneAI-Production-Grade-Super-Secret-Key-Must-Be-32-Bytes-Long"
+   dotnet user-secrets set "Jwt:Secret" "TuneAI-Production-Grade-Super-Secret-Key-Must-Be-32-Bytes-Long"
    dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=(localdb)\mssqllocaldb;Database=TuneAIDb;Trusted_Connection=True;TrustServerCertificate=True"
    ```
 

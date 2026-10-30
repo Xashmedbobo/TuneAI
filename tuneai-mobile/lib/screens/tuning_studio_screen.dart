@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/car_project.dart';
@@ -6,6 +7,7 @@ import '../providers/auth_provider.dart';
 import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/authenticated_image.dart';
+import '../widgets/ui_kit.dart';
 import 'generation_progress_screen.dart';
 import 'image_picker_screen.dart';
 import 'prompt_input_screen.dart';
@@ -18,293 +20,419 @@ class TuningStudioScreen extends StatelessWidget {
 
   const TuningStudioScreen({super.key, required this.project});
 
+  void _openImagePicker(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => ImagePickerScreen(project: project)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tuning = context.watch<TuningProvider>();
     final auth = context.watch<AuthProvider>();
     final apiService = context.read<ApiService>();
-
-    final hasCredits = (auth.currentUser?.availableCredits ?? 0) >= 1;
+    final credits = auth.currentUser?.availableCredits ?? 0;
+    final hasCredits = credits >= 1;
 
     return Scaffold(
+      backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: Text('${project.title} • Studio'),
+        title: Text(
+          'Tuning Studio',
+          style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+        ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add_a_photo_outlined),
-            tooltip: 'Update Vehicle Photo',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => ImagePickerScreen(project: project)),
-              );
-            },
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: CreditPill(
+              credits: credits,
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const PurchaseCreditsScreen()),
+                );
+              },
+            ),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Vehicle Hero / Photo Preview Banner
-            Card(
-              clipBehavior: Clip.antiAlias,
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Stack(
-                    children: [
-                      Container(
-                        height: 180,
-                        width: double.infinity,
-                        color: TuneAITheme.surfaceElevated,
-                        child: project.hasOriginalImage
-                            ? AuthenticatedImage(
-                                imageUrl: apiService.getProjectImageUrl(project.id),
-                                fit: BoxFit.cover,
-                                fallbackLabel: 'Vehicle Preview',
-                              )
-                            : _buildPlaceholderVehicle(),
-                      ),
-                      Positioned(
-                        right: 12,
-                        bottom: 12,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.75),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: TuneAITheme.accentCyan.withValues(alpha: 0.5)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                  SoftCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                          child: Stack(
                             children: [
-                              Icon(
-                                project.hasOriginalImage ? Icons.check_circle : Icons.warning_amber,
-                                color: project.hasOriginalImage ? TuneAITheme.accentCyan : TuneAITheme.accentAmber,
-                                size: 14,
+                              SizedBox(
+                                height: 220,
+                                width: double.infinity,
+                                child: project.hasOriginalImage
+                                    ? AuthenticatedImage(
+                                        imageUrl: apiService.getProjectImageUrl(project.id),
+                                        fit: BoxFit.cover,
+                                        fallbackLabel: 'Vehicle Preview',
+                                      )
+                                    : _PhotoPlaceholder(onChoose: () => _openImagePicker(context)),
                               ),
-                              const SizedBox(width: 4),
+                              if (project.hasOriginalImage)
+                                Positioned(
+                                  top: 12,
+                                  left: 12,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.92),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.check_circle_rounded, color: TuneAITheme.success, size: 16),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'Photo ready',
+                                          style: GoogleFonts.outfit(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: TuneAITheme.textPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                project.hasOriginalImage ? 'SOURCE PHOTO ATTACHED' : 'CONCEPT MODE (NO PHOTO)',
-                                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white),
+                                project.title,
+                                style: GoogleFonts.outfit(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: TuneAITheme.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                project.displayName,
+                                style: GoogleFonts.outfit(
+                                  fontSize: 13,
+                                  color: TuneAITheme.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              _ThumbnailStrip(hasPhoto: project.hasOriginalImage),
+                              const SizedBox(height: 14),
+                              PrimaryButton(
+                                label: project.hasOriginalImage ? 'Change Photo' : 'Choose Photo',
+                                icon: Icons.add_photo_alternate_outlined,
+                                onPressed: () => _openImagePicker(context),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(project.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 4),
-                            Text(project.displayName, style: const TextStyle(color: TuneAITheme.textSecondary)),
-                          ],
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => ImagePickerScreen(project: project)),
-                            );
-                          },
-                          icon: const Icon(Icons.camera_alt, size: 16),
-                          label: Text(project.hasOriginalImage ? 'CHANGE PHOTO' : 'ADD PHOTO'),
-                        ),
                       ],
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Step 1: Style Selection
-            _buildSectionHeader(
-              title: '1. Tuning Aesthetic',
-              actionLabel: 'VIEW ALL',
-              onAction: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const StyleSelectionScreen()),
-                );
-              },
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: TuneAITheme.surfaceDark,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFF2C3240)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: TuneAITheme.surfaceElevated,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: TuneAITheme.accentCyan),
-                    ),
-                    child: const Icon(Icons.style, color: TuneAITheme.accentCyan),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tuning.selectedStyle?.name ?? 'Cyberpunk Neon',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          tuning.selectedStyle?.description ?? 'Futuristic automotive aesthetic',
-                          style: const TextStyle(color: TuneAITheme.textSecondary, fontSize: 12),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
+                  const SizedBox(height: 24),
+                  SectionTitle(
+                    title: 'Style',
+                    actionLabel: 'See all',
+                    onAction: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const StyleSelectionScreen()),
                       );
                     },
-                    child: const Text('CHANGE', style: TextStyle(color: TuneAITheme.accentCyan, fontWeight: FontWeight.bold)),
+                  ),
+                  const SizedBox(height: 12),
+                  SoftCard(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const StyleSelectionScreen()),
+                      );
+                    },
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [TuneAITheme.primary, Color(0xFF3B82F6)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            _styleIcon(tuning.selectedStyle?.name ?? ''),
+                            color: Colors.white,
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tuning.selectedStyle?.name ?? 'Select a style',
+                                style: GoogleFonts.outfit(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                tuning.selectedStyle?.description ?? 'Pick an aesthetic for your build',
+                                style: GoogleFonts.outfit(
+                                  color: TuneAITheme.textSecondary,
+                                  fontSize: 12,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: TuneAITheme.textTertiary),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  SectionTitle(
+                    title: 'Options',
+                    actionLabel: 'Configure',
+                    onAction: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const TuningOptionsScreen()),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  SoftCard(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const TuningOptionsScreen()),
+                      );
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${tuning.selectedParts.length} parts selected',
+                          style: GoogleFonts.outfit(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                            color: TuneAITheme.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (tuning.selectedParts.isEmpty)
+                          Text(
+                            'Tap to choose body kit, spoiler, wheels & more',
+                            style: GoogleFonts.outfit(
+                              color: TuneAITheme.textTertiary,
+                              fontSize: 13,
+                            ),
+                          )
+                        else
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: tuning.selectedParts.take(6).map((part) {
+                              return Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: TuneAITheme.primarySoft,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  part,
+                                  style: GoogleFonts.outfit(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: TuneAITheme.primary,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  SectionTitle(
+                    title: 'Prompt',
+                    actionLabel: 'Edit',
+                    onAction: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const PromptInputScreen()),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  SoftCard(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const PromptInputScreen()),
+                      );
+                    },
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.edit_note_rounded, color: TuneAITheme.primary, size: 28),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            tuning.customPrompt.isNotEmpty
+                                ? tuning.customPrompt
+                                : 'Add optional details — stance, finishes, lighting…',
+                            style: GoogleFonts.outfit(
+                              fontSize: 14,
+                              height: 1.45,
+                              color: tuning.customPrompt.isNotEmpty
+                                  ? TuneAITheme.textPrimary
+                                  : TuneAITheme.textTertiary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-
-            // Step 2: Custom Tuning Options / Body Parts
-            _buildSectionHeader(
-              title: '2. Target Body Parts & Aerodynamics',
-              actionLabel: 'CONFIGURE',
-              onAction: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const TuningOptionsScreen()),
-                );
-              },
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: tuning.selectedParts.map((part) {
-                return Chip(
-                  backgroundColor: TuneAITheme.surfaceElevated,
-                  label: Text(part, style: const TextStyle(fontSize: 12, color: Colors.white)),
-                  deleteIcon: const Icon(Icons.close, size: 14),
-                  onDeleted: () => tuning.togglePart(part),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 20),
-
-            // Step 3: Custom Prompt Vision
-            _buildSectionHeader(
-              title: '3. Custom AI Prompt / Instructions',
-              actionLabel: 'EDIT',
-              onAction: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const PromptInputScreen()),
-                );
-              },
-            ),
-            const SizedBox(height: 10),
-            InkWell(
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const PromptInputScreen()),
-                );
-              },
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: TuneAITheme.surfaceElevated,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFF323846)),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            decoration: BoxDecoration(
+              color: TuneAITheme.surface,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 16,
+                  offset: const Offset(0, -4),
                 ),
-                child: Text(
-                  tuning.customPrompt.isNotEmpty
-                      ? tuning.customPrompt
-                      : 'Tap to customize details (e.g. low ride height, deep dish titanium wheels, matte carbon fiber finish, neon rain reflections)...',
-                  style: TextStyle(
-                    color: tuning.customPrompt.isNotEmpty ? Colors.white : TuneAITheme.textSecondary,
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
-                ),
+              ],
+            ),
+            child: SafeArea(
+              top: false,
+              child: PrimaryButton(
+                label: hasCredits ? 'Generate (1 credit)' : 'Get credits to generate',
+                icon: hasCredits ? Icons.auto_awesome_rounded : Icons.bolt_rounded,
+                onPressed: () {
+                  if (hasCredits) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => GenerationProgressScreen(project: project),
+                      ),
+                    );
+                  } else {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const PurchaseCreditsScreen()),
+                    );
+                  }
+                },
               ),
             ),
-            const SizedBox(height: 32),
-
-            // Action Button
-            SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: ElevatedButton.icon(
-                onPressed: hasCredits
-                    ? () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => GenerationProgressScreen(project: project),
-                          ),
-                        );
-                      }
-                    : () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const PurchaseCreditsScreen()),
-                        );
-                      },
-                icon: Icon(hasCredits ? Icons.auto_awesome : Icons.bolt),
-                label: Text(
-                  hasCredits ? 'RENDER AI TUNING (1 CREDIT)' : 'PURCHASE CREDITS TO TUNE',
-                  style: const TextStyle(letterSpacing: 0.5),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPlaceholderVehicle() {
-    return const Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.directions_car_filled, size: 50, color: TuneAITheme.textSecondary),
-          SizedBox(height: 8),
-          Text('No vehicle photo uploaded', style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 13)),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildSectionHeader({required String title, required String actionLabel, required VoidCallback onAction}) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        TextButton(
-          onPressed: onAction,
-          child: Text(actionLabel, style: const TextStyle(color: TuneAITheme.accentCyan, fontSize: 12, fontWeight: FontWeight.bold)),
+  IconData _styleIcon(String name) {
+    switch (name.toLowerCase()) {
+      case 'sport':
+        return Icons.speed_rounded;
+      case 'jdm':
+        return Icons.local_fire_department_rounded;
+      case 'racing':
+        return Icons.sports_motorsports_rounded;
+      case 'luxury':
+        return Icons.diamond_outlined;
+      case 'offroad':
+        return Icons.terrain_rounded;
+      case 'classic':
+        return Icons.history_edu_rounded;
+      default:
+        return Icons.style_rounded;
+    }
+  }
+}
+
+class _PhotoPlaceholder extends StatelessWidget {
+  final VoidCallback onChoose;
+
+  const _PhotoPlaceholder({required this.onChoose});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: TuneAITheme.primarySoft,
+      child: EmptyState(
+        icon: Icons.directions_car_filled_rounded,
+        title: 'Add your car photo',
+        subtitle: 'Clear side or 3/4 angle works best for AI tuning.',
+        action: PrimaryButton(
+          label: 'Choose Photo',
+          icon: Icons.add_a_photo_outlined,
+          expanded: false,
+          onPressed: onChoose,
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _ThumbnailStrip extends StatelessWidget {
+  final bool hasPhoto;
+
+  const _ThumbnailStrip({required this.hasPhoto});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 56,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: 4,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final isActive = hasPhoto && index == 0;
+          return Container(
+            width: 56,
+            decoration: BoxDecoration(
+              color: isActive ? TuneAITheme.primarySoft : TuneAITheme.surfaceMuted,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isActive ? TuneAITheme.primary : TuneAITheme.border,
+                width: isActive ? 2 : 1,
+              ),
+            ),
+            child: Icon(
+              Icons.image_outlined,
+              color: isActive ? TuneAITheme.primary : TuneAITheme.textTertiary,
+              size: 22,
+            ),
+          );
+        },
+      ),
     );
   }
 }

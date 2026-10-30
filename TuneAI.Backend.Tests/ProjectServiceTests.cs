@@ -87,11 +87,42 @@ public class ProjectServiceTests
 
         var userId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
-        var validBytes = new byte[] { 1, 2, 3, 4 };
+        var validBytes = MinimalPngBytes();
 
         // Act & Assert
         await Assert.ThrowsAsync<ArgumentException>(() =>
             service.SaveOriginalImageAsync(project.Id, userId, validBytes, "application/pdf"));
+    }
+
+    [Fact]
+    public async Task SaveOriginalImage_WithSpoofedMimeButInvalidMagicBytes_ThrowsArgumentException()
+    {
+        using var db = CreateDbContext();
+        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+
+        var userId = Guid.NewGuid();
+        var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
+        var fakeBytes = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.SaveOriginalImageAsync(project.Id, userId, fakeBytes, "image/png"));
+    }
+
+    [Fact]
+    public async Task SaveOriginalImage_WithValidPngMagicBytes_StoresSniffedContentType()
+    {
+        using var db = CreateDbContext();
+        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+
+        var userId = Guid.NewGuid();
+        var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
+        var pngBytes = MinimalPngBytes();
+
+        await service.SaveOriginalImageAsync(project.Id, userId, pngBytes, "image/jpeg");
+
+        var (bytes, contentType) = await service.GetOriginalImageAsync(project.Id, userId);
+        Assert.Equal(pngBytes, bytes);
+        Assert.Equal("image/png", contentType);
     }
 
     [Fact]
@@ -104,10 +135,16 @@ public class ProjectServiceTests
         var ownerId = Guid.NewGuid();
         var strangerId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(ownerId, new CreateCarProjectDto("Owner Car", "Audi", "R8", 2022, null));
-        await service.SaveOriginalImageAsync(project.Id, ownerId, new byte[] { 1, 2, 3 }, "image/png");
+        await service.SaveOriginalImageAsync(project.Id, ownerId, MinimalPngBytes(), "image/png");
 
         // Act & Assert (stranger should not be able to retrieve owner's vehicle image bytes)
         await Assert.ThrowsAsync<KeyNotFoundException>(() =>
             service.GetOriginalImageAsync(project.Id, strangerId));
     }
+
+    private static byte[] MinimalPngBytes() =>
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82
+    ];
 }

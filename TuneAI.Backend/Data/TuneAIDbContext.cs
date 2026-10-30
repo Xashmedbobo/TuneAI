@@ -132,15 +132,17 @@ public class TuneAIDbContext : DbContext
                   .HasForeignKey(e => e.UserId)
                   .OnDelete(DeleteBehavior.Cascade);
 
+            // NO ACTION: SQL Server rejects multiple cascade paths
+            // (Users -> CreditTransactions and Users -> ... -> GenerationRequests/Purchases -> CreditTransactions).
             entity.HasOne(e => e.GenerationRequest)
                   .WithMany()
                   .HasForeignKey(e => e.GenerationRequestId)
-                  .OnDelete(DeleteBehavior.SetNull);
+                  .OnDelete(DeleteBehavior.NoAction);
 
             entity.HasOne(e => e.Purchase)
                   .WithMany()
                   .HasForeignKey(e => e.PurchaseId)
-                  .OnDelete(DeleteBehavior.SetNull);
+                  .OnDelete(DeleteBehavior.NoAction);
 
             entity.HasIndex(e => new { e.UserId, e.CreatedAtUtc });
         });
@@ -157,6 +159,9 @@ public class TuneAIDbContext : DbContext
             entity.Property(e => e.Status).HasMaxLength(50).HasDefaultValue("Completed");
             entity.Property(e => e.IdempotencyKey).HasMaxLength(100).IsRequired();
             entity.HasIndex(e => e.IdempotencyKey).IsUnique();
+            entity.HasIndex(e => new { e.PaymentProvider, e.ExternalTransactionId })
+                  .IsUnique()
+                  .HasFilter("[ExternalTransactionId] IS NOT NULL");
             entity.Property(e => e.PricePaid).HasColumnType("decimal(18,2)");
             entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
 

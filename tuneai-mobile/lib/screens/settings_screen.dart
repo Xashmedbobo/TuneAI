@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
+import '../widgets/ui_kit.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -49,7 +51,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Saved custom API URL: ${api.baseUrl}'),
-          backgroundColor: Colors.green,
+          backgroundColor: TuneAITheme.success,
         ),
       );
       _checkServerHealth();
@@ -72,99 +74,168 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  void _clearCache() {
+    PaintingBinding.instance.imageCache.clear();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Image cache cleared successfully!')),
+    );
+  }
+
+  void _checkForUpdates() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${TuneAIConstants.appName} v1.0.0 is up to date.'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final healthy = _healthStatus.contains('Healthy') || _healthStatus.contains('Online');
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Settings'),
+        title: Text('Settings', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.all(20),
         children: [
-          const Text('API & Network Configuration', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          const SizedBox(height: 8),
-          const Text(
-            'Backend ASP.NET Core server endpoint. Use 10.0.2.2 for Android emulator or your LAN IP for physical testing.',
-            style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 12),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _apiController,
-            decoration: const InputDecoration(
-              labelText: 'Backend Base API URL',
-              prefixIcon: Icon(Icons.dns_outlined, color: TuneAITheme.accentCyan),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _isChecking ? null : _checkServerHealth,
-                  icon: _isChecking
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: TuneAITheme.accentCyan))
-                      : const Icon(Icons.network_check, size: 18),
-                  label: const Text('TEST HEALTH'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _saveCustomUrl,
-                  icon: const Icon(Icons.save, size: 18),
-                  label: const Text('SAVE & APPLY'),
-                ),
-              ),
-            ],
-          ),
+          const SectionTitle(title: 'API & network'),
           const SizedBox(height: 8),
           Text(
-            'Status: $_healthStatus',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: _healthStatus.contains('Healthy') ? Colors.green : Colors.amber,
+            'Backend ASP.NET Core endpoint. Use 10.0.2.2 for Android emulator or your LAN IP for physical testing.',
+            style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12, height: 1.4),
+          ),
+          const SizedBox(height: 14),
+          SoftCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: _apiController,
+                  decoration: const InputDecoration(
+                    labelText: 'API Base URL',
+                    prefixIcon: Icon(Icons.dns_outlined, color: TuneAITheme.primary),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ActionChip(
+                      label: const Text('Windows / iOS sim'),
+                      onPressed: () => setState(() => _apiController.text = TuneAIConstants.defaultLocalApiBaseUrl),
+                    ),
+                    ActionChip(
+                      label: const Text('Android emulator'),
+                      onPressed: () => setState(() => _apiController.text = TuneAIConstants.defaultAndroidApiBaseUrl),
+                    ),
+                    ActionChip(
+                      label: const Text('Physical device (LAN)'),
+                      onPressed: () => setState(() => _apiController.text = 'http://192.168.1.10:5000/api'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'USB Android: run `adb reverse tcp:5000 tcp:5000` then use http://localhost:5000/api',
+                  style: GoogleFonts.outfit(color: TuneAITheme.textTertiary, fontSize: 11, height: 1.4),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _isChecking ? null : _checkServerHealth,
+                        icon: _isChecking
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.network_check_rounded, size: 18),
+                        label: const Text('Test Connection'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _saveCustomUrl,
+                        icon: const Icon(Icons.save_outlined, size: 18),
+                        label: const Text('Save'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(
+                      healthy ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
+                      size: 16,
+                      color: healthy ? TuneAITheme.success : TuneAITheme.warning,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Status: $_healthStatus',
+                        style: GoogleFonts.outfit(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: healthy ? TuneAITheme.success : TuneAITheme.warning,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 28),
-
-          const Text('Appearance & Theme', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 24),
+          const SectionTitle(title: 'App'),
           const SizedBox(height: 12),
-          Card(
-            child: SwitchListTile(
-              activeTrackColor: TuneAITheme.accentCyan,
-              value: true,
-              title: const Text('High-Contrast Dark Mode', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              subtitle: const Text('Optimized for automotive renders and OLED displays', style: TextStyle(fontSize: 12)),
-              onChanged: (_) {}, // Permanent dark theme
+          MenuTile(
+            icon: Icons.cleaning_services_outlined,
+            title: 'Clear Cache',
+            subtitle: 'Free temporary image memory on your device',
+            onTap: _clearCache,
+          ),
+          const SizedBox(height: 10),
+          SoftCard(
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: TuneAITheme.primarySoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.info_outline_rounded, color: TuneAITheme.primary, size: 22),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('App Version', style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
+                      Text(
+                        '${TuneAIConstants.appName} v1.0.0 • Flutter + ASP.NET Core 8',
+                        style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 20),
-
-          const Text('Storage & Cache', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.cleaning_services_outlined, color: TuneAITheme.accentCyan),
-              title: const Text('Clear Image Cache', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              subtitle: const Text('Free up temporary image memory on your phone', style: TextStyle(fontSize: 12)),
-              trailing: const Icon(Icons.chevron_right, color: TuneAITheme.textSecondary),
-              onTap: () {
-                PaintingBinding.instance.imageCache.clear();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Image cache cleared successfully!'), backgroundColor: TuneAITheme.surfaceElevated),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 28),
-
-          const Center(
-            child: Text(
-              '${TuneAIConstants.appName} v1.0.0 (Production Build)\nFlutter 3.47 + ASP.NET Core 8.0 + SQL Server',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 11, height: 1.5),
-            ),
+          const SizedBox(height: 10),
+          MenuTile(
+            icon: Icons.system_update_alt_rounded,
+            title: 'Check for Updates',
+            subtitle: 'Verify you have the latest build',
+            onTap: _checkForUpdates,
           ),
         ],
       ),

@@ -28,6 +28,8 @@ builder.Services.AddDbContext<TuneAIDbContext>(options =>
 // 2. Options Registration
 builder.Services.Configure<JwtOptions>(
     builder.Configuration.GetSection(JwtOptions.SectionName));
+builder.Services.Configure<AdminSetupOptions>(
+    builder.Configuration.GetSection(AdminSetupOptions.SectionName));
 builder.Services.Configure<OpenAIOptions>(
     builder.Configuration.GetSection(OpenAIOptions.SectionName));
 builder.Services.Configure<CreditPricingOptions>(
@@ -44,7 +46,8 @@ builder.Services.AddAuthentication(options =>
 })
 .AddJwtBearer(options =>
 {
-    options.RequireHttpsMetadata = false;
+    // Enforce HTTPS metadata validation outside Development.
+    options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
     options.SaveToken = true;
     options.TokenValidationParameters = new TokenValidationParameters
     {
