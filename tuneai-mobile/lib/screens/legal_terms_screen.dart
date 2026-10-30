@@ -1,61 +1,50 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../widgets/ui_kit.dart';
 
 class LegalTermsScreen extends StatelessWidget {
   const LegalTermsScreen({super.key});
 
-  static const String _privacyBody =
-      'All original car photos, account details, and generated renderings are stored in a secure Microsoft SQL Server database with encrypted passwords (BCrypt) and JWT token authentication. We never sell your vehicle data to third parties. TuneAI processes images only to deliver tuning results to your private garage.';
-
-  static const String _termsBody =
-      'Users retain ownership of the vehicle images they upload. By using TuneAI, you grant the system a non-exclusive license to process your photo through the OpenAI Image API and store the resulting concepts in your private garage database.\n\n'
-      'Tuning credits are digital goods used to request AI image generations. When a generation fails due to network or server errors, the expended credit is automatically returned to your available balance via our transactional refund policy.\n\n'
-      'Users can delete their account at any time through Profile settings. Deletion permanently erases your garage projects, photos, and credit records.';
-
-  static const String _contentBody =
-      'Submissions must adhere to OpenAI content safety policies. Prompts or images containing harmful, illegal, or harassing material will be rejected by automated moderation. Do not upload content you do not have rights to use.';
-
-  static const String _licensesBody =
-      'TuneAI mobile is built with Flutter and uses open-source packages including provider, google_fonts, http, shared_preferences, and others. Each package is subject to its respective license (typically MIT or BSD). Full dependency notices ship with the production build artifacts.';
-
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     return Scaffold(
       appBar: AppBar(
-        title: Text('Legal', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('legal'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           Text(
-            'Last updated: October 2026',
+            l10n.t('lastUpdatedOctober2026'),
             style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12),
           ),
           const SizedBox(height: 16),
           _legalExpansion(
-            title: 'Privacy Policy',
+            title: l10n.t('privacyPolicy'),
             icon: Icons.shield_outlined,
-            body: _privacyBody,
+            body: l10n.t('privacyPolicyBody'),
           ),
           const SizedBox(height: 10),
           _legalExpansion(
-            title: 'Terms of Service',
+            title: l10n.t('termsOfService'),
             icon: Icons.description_outlined,
-            body: _termsBody,
+            body: l10n.t('termsOfServiceBody'),
           ),
           const SizedBox(height: 10),
           _legalExpansion(
-            title: 'Content Guidelines',
+            title: l10n.t('contentGuidelines'),
             icon: Icons.gavel_rounded,
-            body: _contentBody,
+            body: l10n.t('contentGuidelinesBody'),
           ),
           const SizedBox(height: 10),
           _legalExpansion(
-            title: 'Open Source Licenses',
+            title: l10n.t('openSourceLicenses'),
             icon: Icons.code_rounded,
-            body: _licensesBody,
+            body: l10n.t('openSourceLicensesBody'),
           ),
         ],
       ),

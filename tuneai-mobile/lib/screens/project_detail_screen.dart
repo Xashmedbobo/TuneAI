@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../models/car_project.dart';
 import '../models/generation_request.dart';
 import '../providers/garage_provider.dart';
@@ -49,34 +50,39 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Vehicle Details'),
+      builder: (ctx) {
+        final l10n = ctx.l10n;
+        return AlertDialog(
+        title: Text(l10n.t('editVehicleDetails')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Project Name')),
+              TextField(
+                controller: titleCtrl,
+                decoration: InputDecoration(labelText: l10n.t('projectName')),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: makeCtrl, decoration: const InputDecoration(labelText: 'Make')),
+              TextField(controller: makeCtrl, decoration: InputDecoration(labelText: l10n.t('make'))),
               const SizedBox(height: 10),
-              TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: 'Model')),
+              TextField(controller: modelCtrl, decoration: InputDecoration(labelText: l10n.t('model'))),
               const SizedBox(height: 10),
               TextField(
                 controller: yearCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Year'),
+                decoration: InputDecoration(labelText: l10n.t('year')),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: notesCtrl,
                 maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Build Notes'),
+                decoration: InputDecoration(labelText: l10n.t('buildNotes')),
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(l10n.t('cancel'))),
           ElevatedButton(
             onPressed: () async {
               await context.read<GarageProvider>().updateProject(
@@ -89,23 +95,26 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
                   );
               if (context.mounted) Navigator.of(ctx).pop();
             },
-            child: const Text('Save changes'),
+            child: Text(l10n.t('saveChanges')),
           ),
         ],
-      ),
+      );
+      },
     );
   }
 
   void _confirmDelete(BuildContext context, CarProject project) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Vehicle?'),
+      builder: (ctx) {
+        final l10n = ctx.l10n;
+        return AlertDialog(
+        title: Text(l10n.t('deleteVehicleTitle')),
         content: Text(
-          'Are you sure you want to remove "${project.title}" from your garage? This cannot be undone.',
+          l10n.t('removeVehicleConfirm', {'title': project.title}),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(l10n.t('cancel'))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: TuneAITheme.danger),
             onPressed: () async {
@@ -115,10 +124,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
                 Navigator.of(context).pop();
               }
             },
-            child: const Text('Delete vehicle'),
+            child: Text(l10n.t('deleteVehicle')),
           ),
         ],
-      ),
+      );
+      },
     );
   }
 
@@ -129,6 +139,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final apiService = context.read<ApiService>();
     final garage = context.watch<GarageProvider>();
     final tuning = context.watch<TuningProvider>();
@@ -160,7 +171,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
                       ? AuthenticatedImage(
                           imageUrl: apiService.getProjectImageUrl(currentProject.id),
                           fit: BoxFit.cover,
-                          fallbackLabel: 'Vehicle',
+                          fallbackLabel: l10n.t('fallbackLabelVehicle'),
                         )
                       : Container(
                           color: TuneAITheme.surfaceMuted,
@@ -178,7 +189,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
                                   );
                                 },
                                 icon: const Icon(Icons.add_a_photo_outlined),
-                                label: const Text('Upload vehicle photo'),
+                                label: Text(l10n.t('uploadVehiclePhoto')),
                               ),
                             ],
                           ),
@@ -239,8 +250,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
                 labelStyle: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 14),
                 unselectedLabelStyle: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14),
                 tabs: [
-                  Tab(text: 'Designs (${designs.length})'),
-                  const Tab(text: 'Details'),
+                  Tab(text: l10n.t('designsTab', {'count': '${designs.length}'})),
+                  Tab(text: l10n.t('detailsTab')),
                 ],
               ),
             ),
@@ -286,7 +297,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
                       child: OutlinedButton.icon(
                         onPressed: () => _showEditDialog(context, currentProject),
                         icon: const Icon(Icons.edit_outlined, size: 18),
-                        label: const Text('Edit'),
+                        label: Text(l10n.t('edit')),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -295,7 +306,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
                         style: OutlinedButton.styleFrom(foregroundColor: TuneAITheme.danger),
                         onPressed: () => _confirmDelete(context, currentProject),
                         icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                        label: const Text('Delete'),
+                        label: Text(l10n.t('delete')),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -310,7 +321,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
                           );
                         },
                         icon: const Icon(Icons.tune_rounded, size: 18),
-                        label: const Text('Open Studio'),
+                        label: Text(l10n.t('openStudioTitle')),
                       ),
                     ),
                   ],
@@ -341,6 +352,7 @@ class _DesignsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     if (tuningLoading && designs.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -348,10 +360,10 @@ class _DesignsTab extends StatelessWidget {
     if (designs.isEmpty) {
       return EmptyState(
         icon: Icons.auto_awesome_outlined,
-        title: 'No designs yet',
-        subtitle: 'Open the tuning studio to generate your first AI concept for this vehicle.',
+        title: l10n.t('noDesignsYet'),
+        subtitle: l10n.t('noDesignsSubtitle'),
         action: PrimaryButton(
-          label: 'Open studio',
+          label: l10n.t('openStudio'),
           icon: Icons.tune_rounded,
           expanded: false,
           onPressed: onOpenStudio,
@@ -398,7 +410,7 @@ class _DesignsTab extends StatelessWidget {
                       ? AuthenticatedImage(
                           imageUrl: apiService.getGeneratedImageUrl(imageId!),
                           fit: BoxFit.cover,
-                          fallbackLabel: 'Design',
+                          fallbackLabel: l10n.t('fallbackLabelDesign'),
                         )
                       : ColoredBox(
                           color: TuneAITheme.surfaceMuted,
@@ -417,13 +429,13 @@ class _DesignsTab extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      item.style.isNotEmpty ? item.style : 'Custom',
+                      item.style.isNotEmpty ? l10n.maybeTranslate(item.style) : l10n.t('custom'),
                       style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 13),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      item.status,
+                      l10n.maybeTranslate(item.status),
                       style: GoogleFonts.outfit(fontSize: 11, color: TuneAITheme.textSecondary),
                     ),
                   ],
@@ -444,23 +456,31 @@ class _DetailsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         SoftCard(
           child: Column(
             children: [
-              _detailRow('Make', project.make),
-              _detailRow('Model', project.model),
-              _detailRow('Year', project.year?.toString() ?? 'N/A'),
-              _detailRow('Photo', project.hasOriginalImage ? 'Uploaded' : 'Not uploaded'),
-              _detailRow('Archived', project.isArchived ? 'Yes' : 'No'),
+              _detailRow(l10n.t('make'), project.make),
+              _detailRow(l10n.t('model'), project.model),
+              _detailRow(l10n.t('year'), project.year?.toString() ?? l10n.t('notAvailable')),
+              _detailRow(
+                l10n.t('detailPhoto'),
+                project.hasOriginalImage ? l10n.t('photoUploaded') : l10n.t('photoNotUploaded'),
+              ),
+              _detailRow(
+                l10n.t('detailArchived'),
+                project.isArchived ? l10n.t('yes') : l10n.t('no'),
+              ),
             ],
           ),
         ),
         if (project.notes != null && project.notes!.isNotEmpty) ...[
           const SizedBox(height: 16),
-          SectionTitle(title: 'Build notes'),
+          SectionTitle(title: l10n.t('buildNotesSection')),
           const SizedBox(height: 8),
           SoftCard(
             child: Text(

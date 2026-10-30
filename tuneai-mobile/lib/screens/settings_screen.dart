@@ -3,6 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/locale_provider.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
 import '../widgets/ui_kit.dart';
@@ -16,7 +18,8 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _apiController;
-  String _healthStatus = 'Unknown';
+  String _healthStatusKey = 'unknown';
+  String _healthError = '';
   bool _isChecking = false;
 
   @override
@@ -39,6 +42,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
+  String _localizedHealth(AppLocalizations l10n) {
+    switch (_healthStatusKey) {
+      case 'healthy':
+        return l10n.t('statusConnectedHealthy');
+      case 'onlineEmpty':
+        return l10n.t('statusOnlineStylesEmpty');
+      case 'unreachable':
+        return l10n.t('statusUnreachable', {'error': _healthError});
+      default:
+        return l10n.t('unknown');
+    }
+  }
+
   Future<void> _saveCustomUrl() async {
     final newUrl = _apiController.text.trim();
     if (newUrl.isEmpty) return;
@@ -48,9 +64,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await AuthStorage.setCustomApiBaseUrl(newUrl);
 
     if (mounted) {
+      final l10n = context.l10n;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Saved custom API URL: ${api.baseUrl}'),
+          content: Text(l10n.t('savedCustomApiUrl', {'url': api.baseUrl})),
           backgroundColor: TuneAITheme.success,
         ),
       );
@@ -63,12 +80,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final res = await context.read<ApiService>().getTuningStyles();
       setState(() {
-        _healthStatus = res.isNotEmpty ? 'Connected & Healthy (200 OK)' : 'Online (Styles empty)';
+        _healthStatusKey = res.isNotEmpty ? 'healthy' : 'onlineEmpty';
+        _healthError = '';
         _isChecking = false;
       });
     } catch (e) {
       setState(() {
-        _healthStatus = 'Unreachable (${e.toString().replaceAll("Exception: ", "")})';
+        _healthStatusKey = 'unreachable';
+        _healthError = e.toString().replaceAll('Exception: ', '');
         _isChecking = false;
       });
     }
@@ -77,33 +96,63 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _clearCache() {
     PaintingBinding.instance.imageCache.clear();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Image cache cleared successfully!')),
+      SnackBar(content: Text(context.l10n.t('imageCacheCleared'))),
     );
   }
 
   void _checkForUpdates() {
+    final l10n = context.l10n;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('${TuneAIConstants.appName} v1.0.0 is up to date.'),
+        content: Text(l10n.t('appUpToDate', {'appName': TuneAIConstants.appName})),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final healthy = _healthStatus.contains('Healthy') || _healthStatus.contains('Online');
+    final l10n = context.l10n;
+    final localeProvider = context.watch<LocaleProvider>();
+    final healthy = _healthStatusKey == 'healthy' || _healthStatusKey == 'onlineEmpty';
+    final healthText = _localizedHealth(l10n);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Settings', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('settings'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          const SectionTitle(title: 'API & network'),
+          SectionTitle(title: l10n.t('language')),
           const SizedBox(height: 8),
           Text(
-            'Backend ASP.NET Core endpoint. Use 10.0.2.2 for Android emulator or your LAN IP for physical testing.',
+            l10n.t('languageSubtitle'),
+            style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          SoftCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _LanguageTile(
+                  label: l10n.languageEnglish,
+                  selected: localeProvider.locale.languageCode == 'en',
+                  onTap: () => localeProvider.setLanguageCode('en'),
+                ),
+                const Divider(height: 1),
+                _LanguageTile(
+                  label: l10n.languageUzbek,
+                  selected: localeProvider.locale.languageCode == 'uz',
+                  onTap: () => localeProvider.setLanguageCode('uz'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          SectionTitle(title: l10n.t('apiAndNetwork')),
+          const SizedBox(height: 8),
+          Text(
+            l10n.t('apiEndpointHelp'),
             style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12, height: 1.4),
           ),
           const SizedBox(height: 14),
@@ -113,9 +162,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 TextField(
                   controller: _apiController,
-                  decoration: const InputDecoration(
-                    labelText: 'API Base URL',
-                    prefixIcon: Icon(Icons.dns_outlined, color: TuneAITheme.primary),
+                  decoration: InputDecoration(
+                    labelText: l10n.t('apiBaseUrl'),
+                    prefixIcon: const Icon(Icons.dns_outlined, color: TuneAITheme.primary),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -124,22 +173,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   runSpacing: 8,
                   children: [
                     ActionChip(
-                      label: const Text('Windows / iOS sim'),
+                      label: Text(l10n.t('presetWindowsIosSim')),
                       onPressed: () => setState(() => _apiController.text = TuneAIConstants.defaultLocalApiBaseUrl),
                     ),
                     ActionChip(
-                      label: const Text('Android emulator'),
+                      label: Text(l10n.t('presetAndroidEmulator')),
                       onPressed: () => setState(() => _apiController.text = TuneAIConstants.defaultAndroidApiBaseUrl),
                     ),
                     ActionChip(
-                      label: const Text('Physical device (LAN)'),
+                      label: Text(l10n.t('presetPhysicalDeviceLan')),
                       onPressed: () => setState(() => _apiController.text = 'http://192.168.1.10:5000/api'),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'USB Android: run `adb reverse tcp:5000 tcp:5000` then use http://localhost:5000/api',
+                  l10n.t('usbAndroidAdbHint'),
                   style: GoogleFonts.outfit(color: TuneAITheme.textTertiary, fontSize: 11, height: 1.4),
                 ),
                 const SizedBox(height: 14),
@@ -155,7 +204,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.network_check_rounded, size: 18),
-                        label: const Text('Test Connection'),
+                        label: Text(l10n.t('testConnection')),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -163,7 +212,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: ElevatedButton.icon(
                         onPressed: _saveCustomUrl,
                         icon: const Icon(Icons.save_outlined, size: 18),
-                        label: const Text('Save'),
+                        label: Text(l10n.save),
                       ),
                     ),
                   ],
@@ -179,7 +228,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Status: $_healthStatus',
+                        l10n.t('statusLabel', {'status': healthText}),
                         style: GoogleFonts.outfit(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -193,12 +242,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          const SectionTitle(title: 'App'),
+          SectionTitle(title: l10n.t('appSection')),
           const SizedBox(height: 12),
           MenuTile(
             icon: Icons.cleaning_services_outlined,
-            title: 'Clear Cache',
-            subtitle: 'Free temporary image memory on your device',
+            title: l10n.t('clearCache'),
+            subtitle: l10n.t('clearCacheSubtitle'),
             onTap: _clearCache,
           ),
           const SizedBox(height: 10),
@@ -219,9 +268,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('App Version', style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
+                      Text(l10n.t('appVersion'), style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
                       Text(
-                        '${TuneAIConstants.appName} v1.0.0 • Flutter + ASP.NET Core 8',
+                        l10n.t('appVersionDetail', {'appName': TuneAIConstants.appName}),
                         style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12),
                       ),
                     ],
@@ -233,12 +282,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 10),
           MenuTile(
             icon: Icons.system_update_alt_rounded,
-            title: 'Check for Updates',
-            subtitle: 'Verify you have the latest build',
+            title: l10n.t('checkForUpdates'),
+            subtitle: l10n.t('checkForUpdatesSubtitle'),
             onTap: _checkForUpdates,
           ),
         ],
       ),
+    );
+  }
+}
+
+class _LanguageTile extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _LanguageTile({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      onTap: onTap,
+      title: Text(label, style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
+      trailing: selected
+          ? const Icon(Icons.check_circle_rounded, color: TuneAITheme.primary)
+          : const Icon(Icons.circle_outlined, color: TuneAITheme.textTertiary),
     );
   }
 }

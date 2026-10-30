@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../providers/tuning_provider.dart';
 import '../widgets/ui_kit.dart';
 
@@ -15,7 +16,7 @@ class PromptInputScreen extends StatefulWidget {
 class _PromptInputScreenState extends State<PromptInputScreen> {
   late TextEditingController _controller;
 
-  final List<String> _quickPrompts = [
+  static const List<String> _quickPromptsEn = [
     'Make it more aggressive',
     'Add carbon fiber parts',
     'Lower the car',
@@ -51,10 +52,11 @@ class _PromptInputScreenState extends State<PromptInputScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: Text('Custom prompt', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('customPrompt'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: Column(
         children: [
@@ -65,7 +67,7 @@ class _PromptInputScreenState extends State<PromptInputScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Describe your vision',
+                    l10n.t('describeYourVision'),
                     style: GoogleFonts.outfit(
                       fontSize: 20,
                       fontWeight: FontWeight.w700,
@@ -74,7 +76,7 @@ class _PromptInputScreenState extends State<PromptInputScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Optional details help the AI nail paint, wheels, stance, and lighting.',
+                    l10n.t('promptHelpText'),
                     style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 13, height: 1.4),
                   ),
                   const SizedBox(height: 20),
@@ -84,8 +86,7 @@ class _PromptInputScreenState extends State<PromptInputScreen> {
                       controller: _controller,
                       maxLines: 8,
                       decoration: InputDecoration(
-                        hintText:
-                            'e.g. Lowered stance, carbon front lip, bronze wheels, subtle widebody…',
+                        hintText: l10n.t('promptHint'),
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
@@ -97,17 +98,17 @@ class _PromptInputScreenState extends State<PromptInputScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  SectionTitle(title: 'Quick prompts'),
+                  SectionTitle(title: l10n.t('quickPrompts')),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: _quickPrompts.map((prompt) {
+                    children: _quickPromptsEn.map((prompt) {
                       return ActionChip(
                         backgroundColor: TuneAITheme.surface,
                         side: const BorderSide(color: TuneAITheme.border),
                         label: Text(
-                          prompt,
+                          l10n.maybeTranslate(prompt),
                           style: GoogleFonts.outfit(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
@@ -137,7 +138,7 @@ class _PromptInputScreenState extends State<PromptInputScreen> {
             child: SafeArea(
               top: false,
               child: PrimaryButton(
-                label: 'Save',
+                label: l10n.save,
                 icon: Icons.check_rounded,
                 onPressed: () {
                   context.read<TuningProvider>().setCustomPrompt(_controller.text.trim());

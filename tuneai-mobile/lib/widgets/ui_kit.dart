@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 
 class TuneLogoMark extends StatelessWidget {
   final double size;
@@ -175,7 +176,7 @@ class CreditPill extends StatelessWidget {
             const Icon(Icons.bolt_rounded, color: TuneAITheme.primary, size: 18),
             const SizedBox(width: 4),
             Text(
-              '$credits Credits',
+              context.l10n.t('creditsPill', {'count': '$credits'}),
               style: GoogleFonts.outfit(
                 color: TuneAITheme.primary,
                 fontWeight: FontWeight.w700,
@@ -255,6 +256,7 @@ class TuneBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Container(
       decoration: BoxDecoration(
         color: TuneAITheme.surface,
@@ -272,8 +274,8 @@ class TuneBottomNav extends StatelessWidget {
           height: 68,
           child: Row(
             children: [
-              _navItem(0, Icons.home_rounded, 'Home'),
-              _navItem(1, Icons.garage_rounded, 'Garage'),
+              _navItem(0, Icons.home_rounded, l10n.t('bottomNavHome')),
+              _navItem(1, Icons.garage_rounded, l10n.t('bottomNavGarage')),
               Expanded(
                 child: Center(
                   child: GestureDetector(
@@ -291,8 +293,8 @@ class TuneBottomNav extends StatelessWidget {
                   ),
                 ),
               ),
-              _navItem(3, Icons.history_rounded, 'History'),
-              _navItem(4, Icons.person_rounded, 'Profile'),
+              _navItem(3, Icons.history_rounded, l10n.t('bottomNavHistory')),
+              _navItem(4, Icons.person_rounded, l10n.t('bottomNavProfile')),
             ],
           ),
         ),

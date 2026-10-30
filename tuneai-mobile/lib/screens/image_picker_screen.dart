@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../models/car_project.dart';
 import '../providers/garage_provider.dart';
 import '../widgets/ui_kit.dart';
@@ -27,6 +28,7 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
 
   Future<void> _pickImage(ImageSource source) async {
     setState(() => _errorMessage = null);
+    final l10n = context.l10n;
 
     try {
       final XFile? file = await _picker.pickImage(
@@ -39,7 +41,7 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
       if (file != null) {
         final bytes = await file.readAsBytes();
         if (bytes.length > 30 * 1024 * 1024) {
-          setState(() => _errorMessage = 'Image size exceeds maximum limit of 30 MB.');
+          setState(() => _errorMessage = l10n.t('imageSizeExceedsLimit'));
           return;
         }
 
@@ -49,7 +51,7 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
         });
       }
     } catch (e) {
-      setState(() => _errorMessage = 'Could not access image: $e');
+      setState(() => _errorMessage = l10n.t('couldNotAccessImage', {'error': '$e'}));
     }
   }
 
@@ -67,25 +69,27 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
     if (!mounted) return;
     setState(() => _isUploading = false);
 
+    final l10n = context.l10n;
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Vehicle image uploaded successfully!', style: GoogleFonts.outfit()),
+          content: Text(l10n.t('vehicleImageUploadedSuccess'), style: GoogleFonts.outfit()),
           backgroundColor: TuneAITheme.success,
         ),
       );
       Navigator.of(context).pop();
     } else {
-      setState(() => _errorMessage = garage.errorMessage ?? 'Upload failed.');
+      setState(() => _errorMessage = garage.errorMessage ?? l10n.t('uploadFailed'));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: Text('Select Photo', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('selectPhoto'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -102,7 +106,7 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Use a clear side or 3/4 front angle under good lighting.',
+              l10n.t('photoAngleTip'),
               style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 13, height: 1.4),
             ),
             const SizedBox(height: 20),
@@ -118,7 +122,7 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
                         const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 32),
                         const SizedBox(height: 8),
                         Text(
-                          'Camera',
+                          l10n.t('camera'),
                           style: GoogleFonts.outfit(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
@@ -140,7 +144,7 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
                         const Icon(Icons.photo_library_rounded, color: Colors.white, size: 32),
                         const SizedBox(height: 8),
                         Text(
-                          'Gallery',
+                          l10n.t('gallery'),
                           style: GoogleFonts.outfit(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
@@ -175,13 +179,13 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                'Preview',
+                                l10n.t('preview'),
                                 style: GoogleFonts.outfit(color: TuneAITheme.textSecondary),
                               ),
                               if (widget.project.hasOriginalImage) ...[
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Current photo saved on server',
+                                  l10n.t('currentPhotoSavedOnServer'),
                                   style: GoogleFonts.outfit(
                                     color: TuneAITheme.primary,
                                     fontSize: 12,
@@ -215,7 +219,7 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
               ),
             ],
             const SizedBox(height: 24),
-            SectionTitle(title: 'Example photos'),
+            SectionTitle(title: l10n.t('examplePhotos')),
             const SizedBox(height: 12),
             SizedBox(
               height: 88,
@@ -237,7 +241,7 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
                         Icon(Icons.directions_car_outlined, color: TuneAITheme.textTertiary.withValues(alpha: 0.8)),
                         const SizedBox(height: 4),
                         Text(
-                          'Sample ${index + 1}',
+                          l10n.t('samplePhoto', {'index': '${index + 1}'}),
                           style: GoogleFonts.outfit(fontSize: 10, color: TuneAITheme.textTertiary),
                         ),
                       ],
@@ -248,7 +252,7 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
             ),
             const SizedBox(height: 28),
             PrimaryButton(
-              label: _isUploading ? 'Uploading…' : 'Upload photo',
+              label: _isUploading ? l10n.t('uploading') : l10n.t('uploadPhoto'),
               icon: Icons.cloud_upload_outlined,
               loading: _isUploading,
               onPressed: (_selectedBytes == null || _isUploading) ? null : _uploadImage,

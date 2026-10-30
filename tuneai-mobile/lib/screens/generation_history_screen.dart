@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../models/car_project.dart';
 import '../models/generation_request.dart';
 import '../providers/garage_provider.dart';
@@ -19,6 +20,21 @@ class GenerationHistoryScreen extends StatefulWidget {
 }
 
 class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
+  static const _monthKeys = [
+    'monthJan',
+    'monthFeb',
+    'monthMar',
+    'monthApr',
+    'monthMay',
+    'monthJun',
+    'monthJul',
+    'monthAug',
+    'monthSep',
+    'monthOct',
+    'monthNov',
+    'monthDec',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -27,26 +43,30 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
     });
   }
 
-  String _formatDate(DateTime dt) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
+  String _formatDate(AppLocalizations l10n, DateTime dt) {
+    return l10n.t('dateFormatted', {
+      'month': l10n.t(_monthKeys[dt.month - 1]),
+      'day': '${dt.day}',
+      'year': '${dt.year}',
+    });
   }
 
-  String _rowTitle(CarProject project, GenerationRequest item) {
-    final base = project.title.trim().isNotEmpty ? project.title : 'Custom Car';
-    final style = item.style.trim().isNotEmpty ? item.style : 'Tuning';
-    return '$base - $style';
+  String _rowTitle(AppLocalizations l10n, CarProject project, GenerationRequest item) {
+    final base = project.title.trim().isNotEmpty ? project.title : l10n.t('customCar');
+    final style = item.style.trim().isNotEmpty ? l10n.maybeTranslate(item.style) : l10n.t('tuningFallback');
+    return l10n.t('historyRowTitle', {'projectTitle': base, 'style': style});
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final tuning = context.watch<TuningProvider>();
     final garage = context.watch<GarageProvider>();
     final apiService = context.read<ApiService>();
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Generation History', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('generationHistory'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: RefreshIndicator(
         color: TuneAITheme.primary,
@@ -56,8 +76,8 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
             : tuning.history.isEmpty
                 ? EmptyState(
                     icon: Icons.history_rounded,
-                    title: 'No generations yet',
-                    subtitle: 'Concepts rendered in the studio will appear here with thumbnails and credit usage.',
+                    title: l10n.t('noGenerationsYet'),
+                    subtitle: l10n.t('noGenerationsSubtitle'),
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.all(20),
@@ -70,21 +90,26 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
                         orElse: () => CarProject(
                           id: item.carProjectId,
                           userId: item.userId,
-                          title: 'Custom Car',
-                          make: 'Vehicle',
-                          model: 'Build',
+                          title: l10n.t('customCar'),
+                          make: l10n.t('placeholderMakeVehicle'),
+                          model: l10n.t('placeholderModelBuild'),
                           createdAtUtc: item.createdAtUtc,
                           updatedAtUtc: item.createdAtUtc,
                         ),
                       );
-                      return _buildHistoryRow(item, project, apiService);
+                      return _buildHistoryRow(l10n, item, project, apiService);
                     },
                   ),
       ),
     );
   }
 
-  Widget _buildHistoryRow(GenerationRequest item, CarProject project, ApiService apiService) {
+  Widget _buildHistoryRow(
+    AppLocalizations l10n,
+    GenerationRequest item,
+    CarProject project,
+    ApiService apiService,
+  ) {
     final hasImage = item.isCompleted && item.generatedImageIds.isNotEmpty;
     final imageId = hasImage ? item.generatedImageIds.first : null;
 
@@ -102,7 +127,14 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
           );
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Status: ${item.status}. ${item.errorMessage ?? ""}')),
+            SnackBar(
+              content: Text(
+                l10n.t('statusSnack', {
+                  'status': l10n.maybeTranslate(item.status),
+                  'errorMessage': item.errorMessage ?? '',
+                }),
+              ),
+            ),
           );
         }
       },
@@ -121,7 +153,7 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
                       width: 64,
                       height: 64,
                       fallbackIcon: Icons.auto_awesome_rounded,
-                      fallbackLabel: 'Concept',
+                      fallbackLabel: l10n.t('fallbackConcept'),
                     )
                   : Icon(
                       item.isFailed ? Icons.error_outline_rounded : Icons.hourglass_top_rounded,
@@ -135,20 +167,20 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _rowTitle(project, item),
+                  _rowTitle(l10n, project, item),
                   style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 15),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _formatDate(item.createdAtUtc.toLocal()),
+                  _formatDate(l10n, item.createdAtUtc.toLocal()),
                   style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12),
                 ),
                 if (!item.isCompleted) ...[
                   const SizedBox(height: 4),
                   Text(
-                    item.status,
+                    l10n.maybeTranslate(item.status),
                     style: GoogleFonts.outfit(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

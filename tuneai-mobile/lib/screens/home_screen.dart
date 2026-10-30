@@ -9,6 +9,7 @@ import '../providers/credits_provider.dart';
 import '../providers/garage_provider.dart';
 import '../providers/notifications_provider.dart';
 import '../services/api_service.dart';
+import '../l10n/app_localizations.dart';
 import '../widgets/authenticated_image.dart';
 import '../widgets/ui_kit.dart';
 import 'garage_screen.dart';
@@ -47,31 +48,45 @@ class _HomeScreenState extends State<HomeScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add Vehicle to Garage'),
+      builder: (ctx) {
+        final l10n = ctx.l10n;
+        return AlertDialog(
+        title: Text(l10n.t('addVehicleToGarage')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: titleCtrl,
-                decoration: const InputDecoration(labelText: 'Project Name', hintText: 'e.g. Midnight Supra'),
+                decoration: InputDecoration(
+                  labelText: l10n.t('projectName'),
+                  hintText: l10n.t('hintProjectName'),
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: makeCtrl,
-                decoration: const InputDecoration(labelText: 'Make', hintText: 'e.g. Toyota'),
+                decoration: InputDecoration(
+                  labelText: l10n.t('make'),
+                  hintText: l10n.t('hintMake'),
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: modelCtrl,
-                decoration: const InputDecoration(labelText: 'Model', hintText: 'e.g. GR Supra'),
+                decoration: InputDecoration(
+                  labelText: l10n.t('model'),
+                  hintText: l10n.t('hintModel'),
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: yearCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Year', hintText: 'e.g. 2024'),
+                decoration: InputDecoration(
+                  labelText: l10n.t('year'),
+                  hintText: l10n.t('hintYear'),
+                ),
               ),
             ],
           ),
@@ -79,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n.t('cancel')),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -104,10 +119,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 }
               }
             },
-            child: const Text('Add & upload photo'),
+            child: Text(l10n.t('addAndUploadPhoto')),
           ),
         ],
-      ),
+      );
+      },
     );
   }
 
@@ -155,14 +171,15 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  String _greetingName(AuthProvider auth) {
+  String _greetingName(AuthProvider auth, AppLocalizations l10n) {
     final name = auth.currentUser?.displayName.trim();
     if (name != null && name.isNotEmpty) return name.split(' ').first;
-    return 'Tuner';
+    return l10n.t('defaultGreetingName');
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final auth = context.watch<AuthProvider>();
     final credits = context.watch<CreditsProvider>();
     final garage = context.watch<GarageProvider>();
@@ -195,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Hi, ${_greetingName(auth)}',
+                          l10n.t('hiGreeting', {'name': _greetingName(auth, l10n)}),
                           style: GoogleFonts.outfit(
                             fontSize: 13,
                             color: TuneAITheme.textSecondary,
@@ -257,9 +274,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 20),
               GradientHeroBanner(
-                title: 'Transform Your Car with AI',
-                subtitle:
-                    'Upload your ride, pick a style, and generate stunning tuned concepts in seconds.',
+                title: l10n.t('transformYourCarWithAi'),
+                subtitle: l10n.t('homeHeroSubtitle'),
                 trailing: Container(
                   width: 52,
                   height: 52,
@@ -276,7 +292,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Expanded(
                     child: _QuickTile(
                       icon: Icons.tune_rounded,
-                      label: 'Tuning Studio',
+                      label: l10n.t('tuningStudio'),
                       color: TuneAITheme.primary,
                       onTap: () => _openTuningStudio(garage),
                     ),
@@ -285,7 +301,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Expanded(
                     child: _QuickTile(
                       icon: Icons.garage_rounded,
-                      label: 'My Garage',
+                      label: l10n.t('myGarage'),
                       color: TuneAITheme.primaryDark,
                       onTap: () {
                         Navigator.of(context).push(
@@ -297,7 +313,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               const SizedBox(height: 28),
-              SectionTitle(title: 'Popular Styles'),
+              SectionTitle(title: l10n.t('popularStyles')),
               const SizedBox(height: 12),
               SizedBox(
                 height: 118,
@@ -307,9 +323,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   separatorBuilder: (_, _) => const SizedBox(width: 12),
                   itemBuilder: (context, index) {
                     final style = TuneAIConstants.styleCatalog[index];
+                    final styleL10n = context.l10n;
                     return _StyleCard(
-                      name: style['name']!,
-                      tag: style['tag']!,
+                      name: styleL10n.maybeTranslate(style['name']!),
+                      tag: styleL10n.maybeTranslate(style['tag']!),
                       onTap: () => _openTuningStudio(garage),
                     );
                   },
@@ -317,8 +334,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 28),
               SectionTitle(
-                title: 'Active Vehicles',
-                actionLabel: 'View all',
+                title: l10n.t('activeVehicles'),
+                actionLabel: l10n.t('viewAll'),
                 onAction: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const GarageScreen()),
@@ -334,10 +351,10 @@ class _HomeScreenState extends State<HomeScreen> {
               else if (activeProjects.isEmpty)
                 EmptyState(
                   icon: Icons.directions_car_filled_outlined,
-                  title: 'Your garage is empty',
-                  subtitle: 'Add your first car to photograph it and generate AI tuned versions.',
+                  title: l10n.t('garageEmptyTitle'),
+                  subtitle: l10n.t('garageEmptySubtitle'),
                   action: PrimaryButton(
-                    label: 'Add vehicle',
+                    label: l10n.t('addVehicle'),
                     icon: Icons.add_rounded,
                     expanded: false,
                     onPressed: _showAddProjectDialog,
@@ -379,7 +396,9 @@ class _HomeScreenState extends State<HomeScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => SafeArea(
+      builder: (ctx) {
+        final l10n = ctx.l10n;
+        return SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
           child: Column(
@@ -398,7 +417,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Notifications',
+                l10n.t('notifications'),
                 style: GoogleFonts.outfit(fontSize: 20, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
@@ -407,7 +426,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: notifications.notifications.isEmpty
                     ? Center(
                         child: Text(
-                          'No notifications yet.',
+                          l10n.t('noNotificationsYet'),
                           style: GoogleFonts.outfit(color: TuneAITheme.textSecondary),
                         ),
                       )
@@ -416,6 +435,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (c, idx) {
                           final n = notifications.notifications[idx];
+                          final itemL10n = c.l10n;
                           return ListTile(
                             contentPadding: EdgeInsets.zero,
                             leading: Container(
@@ -433,11 +453,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             ),
                             title: Text(
-                              n.title,
+                              itemL10n.maybeTranslate(n.title),
                               style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 14),
                             ),
                             subtitle: Text(
-                              n.message,
+                              itemL10n.maybeTranslate(n.message),
                               style: GoogleFonts.outfit(
                                 color: TuneAITheme.textSecondary,
                                 fontSize: 13,
@@ -456,7 +476,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-      ),
+      );
+      },
     );
   }
 }
@@ -571,6 +592,7 @@ class _ActiveVehicleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return SoftCard(
       onTap: onOpen,
       padding: const EdgeInsets.all(12),
@@ -585,7 +607,7 @@ class _ActiveVehicleCard extends StatelessWidget {
                   ? AuthenticatedImage(
                       imageUrl: apiService.getProjectImageUrl(project.id),
                       fit: BoxFit.cover,
-                      fallbackLabel: 'Car',
+                      fallbackLabel: l10n.t('fallbackLabelCar'),
                     )
                   : ColoredBox(
                       color: TuneAITheme.surfaceMuted,
@@ -612,7 +634,7 @@ class _ActiveVehicleCard extends StatelessWidget {
           ),
           TextButton(
             onPressed: onTune,
-            child: const Text('Tune'),
+            child: Text(l10n.t('tune')),
           ),
         ],
       ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../widgets/ui_kit.dart';
 
 class HelpSupportScreen extends StatefulWidget {
@@ -16,32 +17,28 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
   String _query = '';
   String? _expandedCategory;
 
-  static const List<Map<String, String>> _faqs = [
-    {
-      'category': 'getting_started',
-      'q': 'How does image-to-image AI tuning work?',
-      'a':
-          'TuneAI uploads your original car photo into the Microsoft SQL Server database. The ASP.NET Core backend sends the image and your chosen style/modifications to the OpenAI Image-to-Image editing API. The AI renders realistic aerodynamic parts, rims, and body modifications while strictly preserving your car\'s proportions, perspective, and background.',
-    },
-    {
-      'category': 'best_results',
-      'q': 'What photos produce the best AI results?',
-      'a':
-          'Take clear daylight photos of your car from a 3/4 front angle, direct side profile, or 3/4 rear angle. Avoid extreme dark shadows or heavy motion blur.',
-    },
-    {
-      'category': 'credits',
-      'q': 'What happens if a tuning generation fails?',
-      'a':
-          'TuneAI enforces an atomic credit refund policy. If OpenAI rejects a prompt or encounters a network timeout, your account is immediately refunded 1 credit and an audit record is logged.',
-    },
-    {
-      'category': 'getting_started',
-      'q': 'Where are my generated concepts stored?',
-      'a':
-          'All original images and generated tuning concepts are stored securely in the Microsoft SQL Server database as VARBINARY(MAX) payloads.',
-    },
-  ];
+  List<Map<String, String>> _faqs(AppLocalizations l10n) => [
+        {
+          'category': 'getting_started',
+          'q': l10n.t('faqQ1'),
+          'a': l10n.t('faqA1'),
+        },
+        {
+          'category': 'best_results',
+          'q': l10n.t('faqQ2'),
+          'a': l10n.t('faqA2'),
+        },
+        {
+          'category': 'credits',
+          'q': l10n.t('faqQ3'),
+          'a': l10n.t('faqA3'),
+        },
+        {
+          'category': 'getting_started',
+          'q': l10n.t('faqQ4'),
+          'a': l10n.t('faqA4'),
+        },
+      ];
 
   @override
   void dispose() {
@@ -49,30 +46,31 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
     super.dispose();
   }
 
-  List<Map<String, String>> get _filteredFaqs {
-    if (_query.trim().isEmpty) return _faqs;
+  List<Map<String, String>> _filteredFaqs(AppLocalizations l10n) {
+    final faqs = _faqs(l10n);
+    if (_query.trim().isEmpty) return faqs;
     final q = _query.toLowerCase();
-    return _faqs
+    return faqs
         .where((f) => f['q']!.toLowerCase().contains(q) || f['a']!.toLowerCase().contains(q))
         .toList();
   }
 
-  Future<void> _copySupportEmail() async {
+  Future<void> _copySupportEmail(AppLocalizations l10n) async {
     await Clipboard.setData(const ClipboardData(text: 'support@tuneai.app'));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Support email copied: support@tuneai.app')),
+      SnackBar(content: Text(l10n.t('supportEmailCopied'))),
     );
   }
 
-  String _categoryLabel(String id) {
+  String _categoryLabel(AppLocalizations l10n, String id) {
     switch (id) {
       case 'getting_started':
-        return 'Getting Started';
+        return l10n.t('gettingStarted');
       case 'best_results':
-        return 'Best Results';
+        return l10n.t('bestResults');
       case 'credits':
-        return 'Credits & Payments';
+        return l10n.t('creditsAndPayments');
       default:
         return id;
     }
@@ -80,14 +78,15 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final faqList = _filteredFaqs.where((f) {
+    final l10n = context.l10n;
+    final faqList = _filteredFaqs(l10n).where((f) {
       if (_expandedCategory == null) return true;
       return f['category'] == _expandedCategory;
     }).toList();
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Help & Support', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('helpAndSupport'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
@@ -95,43 +94,43 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
           TextField(
             controller: _searchCtrl,
             onChanged: (v) => setState(() => _query = v),
-            decoration: const InputDecoration(
-              hintText: 'Search help articles…',
-              prefixIcon: Icon(Icons.search_rounded, color: TuneAITheme.primary),
+            decoration: InputDecoration(
+              hintText: l10n.t('searchHelpArticles'),
+              prefixIcon: const Icon(Icons.search_rounded, color: TuneAITheme.primary),
             ),
           ),
           const SizedBox(height: 20),
-          const GradientHeroBanner(
-            title: 'We\'re here to help',
-            subtitle: 'Guides, credits, and direct support for your garage projects.',
-            trailing: Icon(Icons.support_agent_rounded, color: Colors.white, size: 36),
+          GradientHeroBanner(
+            title: l10n.t('wereHereToHelp'),
+            subtitle: l10n.t('helpHeroSubtitle'),
+            trailing: const Icon(Icons.support_agent_rounded, color: Colors.white, size: 36),
           ),
           const SizedBox(height: 20),
-          const SectionTitle(title: 'Browse topics'),
+          SectionTitle(title: l10n.t('browseTopics')),
           const SizedBox(height: 12),
           _categoryCard(
             id: 'getting_started',
             icon: Icons.rocket_launch_rounded,
-            title: 'Getting Started',
-            subtitle: 'Upload photos and run your first tune',
+            title: l10n.t('gettingStarted'),
+            subtitle: l10n.t('gettingStartedSubtitle'),
           ),
           const SizedBox(height: 10),
           _categoryCard(
             id: 'best_results',
             icon: Icons.photo_camera_rounded,
-            title: 'Best Results',
-            subtitle: 'Angles, lighting, and photo tips',
+            title: l10n.t('bestResults'),
+            subtitle: l10n.t('bestResultsSubtitle'),
           ),
           const SizedBox(height: 10),
           _categoryCard(
             id: 'credits',
             icon: Icons.bolt_rounded,
-            title: 'Credits & Payments',
-            subtitle: 'Purchases, refunds, and billing',
+            title: l10n.t('creditsAndPayments'),
+            subtitle: l10n.t('creditsAndPaymentsSubtitle'),
           ),
           const SizedBox(height: 10),
           SoftCard(
-            onTap: _copySupportEmail,
+            onTap: () => _copySupportEmail(l10n),
             child: Row(
               children: [
                 Container(
@@ -148,9 +147,12 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Contact Support', style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 15)),
                       Text(
-                        'Tap to copy support@tuneai.app',
+                        l10n.t('contactSupport'),
+                        style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 15),
+                      ),
+                      Text(
+                        l10n.t('tapToCopySupportEmail'),
                         style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12),
                       ),
                     ],
@@ -162,8 +164,10 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
           ),
           const SizedBox(height: 24),
           SectionTitle(
-            title: _expandedCategory == null ? 'FAQ' : 'FAQ • ${_categoryLabel(_expandedCategory!)}',
-            actionLabel: _expandedCategory == null ? null : 'Show all',
+            title: _expandedCategory == null
+                ? l10n.t('faq')
+                : l10n.t('faqCategory', {'category': _categoryLabel(l10n, _expandedCategory!)}),
+            actionLabel: _expandedCategory == null ? null : l10n.t('showAll'),
             onAction: _expandedCategory == null ? null : () => setState(() => _expandedCategory = null),
           ),
           const SizedBox(height: 12),
@@ -196,7 +200,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
               child: Text(
-                'No articles match your search.',
+                l10n.t('noArticlesMatchSearch'),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.outfit(color: TuneAITheme.textSecondary),
               ),

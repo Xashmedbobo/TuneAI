@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
 
@@ -144,16 +145,16 @@ class _AuthenticatedImageState extends State<AuthenticatedImage> {
             InkWell(
               onTap: _retry,
               borderRadius: BorderRadius.circular(6),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.refresh, size: 14, color: TuneAITheme.accentCyan),
-                    SizedBox(width: 4),
+                    const Icon(Icons.refresh, size: 14, color: TuneAITheme.accentCyan),
+                    const SizedBox(width: 4),
                     Text(
-                      'Retry',
-                      style: TextStyle(color: TuneAITheme.accentCyan, fontSize: 11, fontWeight: FontWeight.bold),
+                      context.l10n.retry,
+                      style: const TextStyle(color: TuneAITheme.accentCyan, fontSize: 11, fontWeight: FontWeight.bold),
                     ),
                   ],
                 ),

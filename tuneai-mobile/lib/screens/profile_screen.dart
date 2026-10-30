@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../providers/credits_provider.dart';
 import '../providers/garage_provider.dart';
@@ -30,18 +31,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _showEditProfileDialog(BuildContext context, AuthProvider auth) {
+    final l10n = context.l10n;
     final nameCtrl = TextEditingController(text: auth.currentUser?.displayName ?? '');
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Edit Profile'),
+        title: Text(l10n.t('editProfile')),
         content: TextField(
           controller: nameCtrl,
-          decoration: const InputDecoration(labelText: 'Display Name'),
+          decoration: InputDecoration(labelText: l10n.t('displayName')),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(l10n.cancel)),
           ElevatedButton(
             onPressed: () async {
               final success = await auth.updateProfile(
@@ -51,13 +53,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(success ? 'Profile updated successfully!' : (auth.errorMessage ?? 'Update failed.')),
+                    content: Text(
+                      success
+                          ? l10n.t('profileUpdatedSuccess')
+                          : (auth.errorMessage ?? l10n.t('updateFailed')),
+                    ),
                     backgroundColor: success ? TuneAITheme.success : TuneAITheme.danger,
                   ),
                 );
               }
             },
-            child: const Text('Save'),
+            child: Text(l10n.save),
           ),
         ],
       ),
@@ -65,31 +71,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _showChangePasswordDialog(BuildContext context, AuthProvider auth) {
+    final l10n = context.l10n;
     final currentPassCtrl = TextEditingController();
     final newPassCtrl = TextEditingController();
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Change Password'),
+        title: Text(l10n.t('changePassword')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: currentPassCtrl,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Current Password'),
+              decoration: InputDecoration(labelText: l10n.t('currentPassword')),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: newPassCtrl,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'New Password'),
+              decoration: InputDecoration(labelText: l10n.t('newPassword')),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(l10n.cancel)),
           ElevatedButton(
             onPressed: () async {
               final success = await auth.updateProfile(
@@ -100,13 +107,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(success ? 'Password updated successfully!' : (auth.errorMessage ?? 'Update failed.')),
+                    content: Text(
+                      success
+                          ? l10n.t('passwordUpdatedSuccess')
+                          : (auth.errorMessage ?? l10n.t('updateFailed')),
+                    ),
                     backgroundColor: success ? TuneAITheme.success : TuneAITheme.danger,
                   ),
                 );
               }
             },
-            child: const Text('Update'),
+            child: Text(l10n.t('update')),
           ),
         ],
       ),
@@ -114,15 +125,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _confirmDeleteAccount(BuildContext context, AuthProvider auth) {
+    final l10n = context.l10n;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Account?'),
-        content: const Text(
-          'This will permanently delete your TuneAI account, garage vehicles, generated concepts, and credit balance. This action cannot be reversed.',
-        ),
+        title: Text(l10n.t('deleteAccountTitle')),
+        content: Text(l10n.t('deleteAccountBody')),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(l10n.cancel)),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: TuneAITheme.danger),
             onPressed: () async {
@@ -135,7 +145,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 );
               }
             },
-            child: const Text('Delete permanently'),
+            child: Text(l10n.t('deletePermanently')),
           ),
         ],
       ),
@@ -144,6 +154,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final auth = context.watch<AuthProvider>();
     final credits = context.watch<CreditsProvider>();
     final garage = context.watch<GarageProvider>();
@@ -157,7 +168,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: Text('Profile', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('profile'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
@@ -196,7 +207,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 children: [
                   Flexible(
                     child: Text(
-                      user?.displayName ?? 'Tuner',
+                      user?.displayName ?? l10n.t('defaultGreetingName'),
                       style: GoogleFonts.outfit(fontSize: 22, fontWeight: FontWeight.w800),
                       textAlign: TextAlign.center,
                     ),
@@ -210,7 +221,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        'ADMIN',
+                        l10n.t('adminBadge'),
                         style: GoogleFonts.outfit(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
                       ),
                     ),
@@ -227,12 +238,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 24),
           Row(
             children: [
-              _StatTile(label: 'Cars', value: '$carCount'),
+              _StatTile(label: l10n.t('statCars'), value: '$carCount'),
               const SizedBox(width: 12),
-              _StatTile(label: 'Designs', value: '$designCount'),
+              _StatTile(label: l10n.t('statDesigns'), value: '$designCount'),
               const SizedBox(width: 12),
               _StatTile(
-                label: 'Credits',
+                label: l10n.t('statCredits'),
                 value: '$creditBalance',
                 highlight: true,
                 onTap: () {
@@ -246,48 +257,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 28),
           MenuTile(
             icon: Icons.person_outline_rounded,
-            title: 'Edit Profile',
+            title: l10n.t('editProfile'),
             onTap: () => _showEditProfileDialog(context, auth),
           ),
           const SizedBox(height: 10),
           MenuTile(
             icon: Icons.lock_outline_rounded,
-            title: 'Change Password',
+            title: l10n.t('changePassword'),
             onTap: () => _showChangePasswordDialog(context, auth),
           ),
           const SizedBox(height: 10),
           MenuTile(
             icon: Icons.settings_outlined,
-            title: 'Account Settings',
-            subtitle: 'Preferences and API configuration',
+            title: l10n.t('accountSettings'),
+            subtitle: l10n.t('accountSettingsSubtitle'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
           ),
           const SizedBox(height: 10),
           MenuTile(
             icon: Icons.help_outline_rounded,
-            title: 'Help',
-            subtitle: 'FAQ and support',
+            title: l10n.t('help'),
+            subtitle: l10n.t('helpSubtitle'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HelpSupportScreen())),
           ),
           const SizedBox(height: 10),
           MenuTile(
             icon: Icons.shield_outlined,
-            title: 'Legal',
-            subtitle: 'Terms and privacy',
+            title: l10n.t('legal'),
+            subtitle: l10n.t('legalSubtitle'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LegalTermsScreen())),
           ),
           const SizedBox(height: 10),
           MenuTile(
             icon: Icons.bolt_rounded,
-            title: 'Buy Credits',
-            subtitle: 'Top up tuning renders',
+            title: l10n.t('buyCredits'),
+            subtitle: l10n.t('buyCreditsSubtitle'),
             iconColor: TuneAITheme.creditGold,
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PurchaseCreditsScreen())),
           ),
           const SizedBox(height: 20),
           MenuTile(
             icon: Icons.logout_rounded,
-            title: 'Logout',
+            title: l10n.t('logout'),
             onTap: () async {
               await auth.logout();
               if (context.mounted) {
@@ -301,7 +312,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 10),
           MenuTile(
             icon: Icons.delete_forever_outlined,
-            title: 'Delete Account',
+            title: l10n.t('deleteAccount'),
             iconColor: TuneAITheme.danger,
             titleColor: TuneAITheme.danger,
             onTap: () => _confirmDeleteAccount(context, auth),

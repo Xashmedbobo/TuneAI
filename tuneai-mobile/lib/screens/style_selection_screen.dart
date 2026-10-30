@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../models/tuning_style.dart';
 import '../providers/tuning_provider.dart';
 import '../widgets/ui_kit.dart';
@@ -59,18 +60,19 @@ class StyleSelectionScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final tuning = context.watch<TuningProvider>();
 
     return Scaffold(
       backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: Text('Choose style', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('chooseStyle'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: tuning.styles.isEmpty
-          ? const EmptyState(
+          ? EmptyState(
               icon: Icons.style_outlined,
-              title: 'Loading styles',
-              subtitle: 'Fetching tuning aesthetics…',
+              title: l10n.t('loadingStyles'),
+              subtitle: l10n.t('fetchingTuningAesthetics'),
             )
           : GridView.builder(
               padding: const EdgeInsets.all(20),
@@ -84,7 +86,8 @@ class StyleSelectionScreen extends StatelessWidget {
               itemBuilder: (context, index) {
                 final style = tuning.styles[index];
                 final isSelected = tuning.selectedStyle?.id == style.id;
-                final tag = _tagForStyle(style) ?? 'Custom';
+                final rawTag = _tagForStyle(style);
+                final tag = rawTag != null ? l10n.maybeTranslate(rawTag) : l10n.t('custom');
 
                 return SoftCard(
                   padding: const EdgeInsets.all(14),
@@ -135,7 +138,7 @@ class StyleSelectionScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        style.name,
+                        l10n.maybeTranslate(style.name),
                         style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 16),
                       ),
                       const SizedBox(height: 4),

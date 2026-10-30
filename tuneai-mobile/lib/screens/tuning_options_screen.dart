@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../providers/tuning_provider.dart';
 import '../widgets/ui_kit.dart';
 
@@ -21,12 +22,13 @@ class TuningOptionsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final tuning = context.watch<TuningProvider>();
 
     return Scaffold(
       backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: Text('Tuning options', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('tuningOptions'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: Column(
         children: [
@@ -35,7 +37,7 @@ class TuningOptionsScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               children: [
                 Text(
-                  'Choose modifications for the AI to focus on while keeping your car\'s proportions.',
+                  l10n.t('tuningOptionsIntro'),
                   style: GoogleFonts.outfit(
                     color: TuneAITheme.textSecondary,
                     fontSize: 14,
@@ -51,7 +53,7 @@ class TuningOptionsScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SectionTitle(title: title),
+                        SectionTitle(title: l10n.maybeTranslate(title)),
                         const SizedBox(height: 10),
                         SoftCard(
                           padding: EdgeInsets.zero,
@@ -75,7 +77,7 @@ class TuningOptionsScreen extends StatelessWidget {
                                     ),
                                   ),
                                   title: Text(
-                                    parts[i],
+                                    l10n.maybeTranslate(parts[i]),
                                     style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 15),
                                   ),
                                   value: tuning.selectedParts.contains(parts[i]),
@@ -108,7 +110,7 @@ class TuningOptionsScreen extends StatelessWidget {
             child: SafeArea(
               top: false,
               child: PrimaryButton(
-                label: 'Confirm (${tuning.selectedParts.length} selected)',
+                label: l10n.t('confirmSelected', {'count': '${tuning.selectedParts.length}'}),
                 icon: Icons.check_rounded,
                 onPressed: () => Navigator.of(context).pop(),
               ),

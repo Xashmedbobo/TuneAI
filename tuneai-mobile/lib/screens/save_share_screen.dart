@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../models/car_project.dart';
 import '../services/api_service.dart';
 import '../services/media_export_service.dart';
@@ -41,13 +42,14 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
   Future<void> _saveImage(ApiService apiService) async {
     if (_isSaving || _isSharing) return;
     setState(() => _isSaving = true);
+    final l10n = context.l10n;
     try {
       final bytes = await _fetchAuthenticatedBytes(apiService);
       final result = await _exportService.saveImageBytes(bytes, fileName: _fileName);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result.message),
+          content: Text(l10n.maybeTranslate(result.message)),
           backgroundColor: result.success ? TuneAITheme.success : TuneAITheme.danger,
         ),
       );
@@ -55,7 +57,9 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Download failed: ${e.toString().replaceAll("Exception: ", "")}'),
+          content: Text(
+            l10n.t('downloadFailed', {'error': e.toString().replaceAll('Exception: ', '')}),
+          ),
           backgroundColor: TuneAITheme.danger,
         ),
       );
@@ -67,12 +71,13 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
   Future<void> _shareImage(ApiService apiService) async {
     if (_isSaving || _isSharing) return;
     setState(() => _isSharing = true);
+    final l10n = context.l10n;
     try {
       final bytes = await _fetchAuthenticatedBytes(apiService);
       final result = await _exportService.shareImageBytes(
         bytes,
         fileName: _fileName,
-        subject: '${widget.project.title} • TuneAI concept',
+        subject: l10n.t('shareSubject', {'title': widget.project.title}),
       );
       if (!mounted) return;
       if (result.message == 'Share cancelled.') {
@@ -80,7 +85,7 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result.message),
+          content: Text(l10n.maybeTranslate(result.message)),
           backgroundColor: result.success ? TuneAITheme.success : TuneAITheme.danger,
         ),
       );
@@ -88,7 +93,9 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Share failed: ${e.toString().replaceAll("Exception: ", "")}'),
+          content: Text(
+            l10n.t('shareFailed', {'error': e.toString().replaceAll('Exception: ', '')}),
+          ),
           backgroundColor: TuneAITheme.danger,
         ),
       );
@@ -97,25 +104,22 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
     }
   }
 
-  void _copyAuthenticatedEndpointHint(String url) {
+  void _copyAuthenticatedEndpointHint(AppLocalizations l10n, String url) {
     Clipboard.setData(ClipboardData(text: url));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'API image endpoint copied. It requires an Authorization header and cannot be opened in a browser alone.',
-        ),
-      ),
+      SnackBar(content: Text(l10n.t('apiEndpointCopied'))),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final apiService = context.read<ApiService>();
     final imageUrl = apiService.getGeneratedImageUrl(widget.imageId);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Save & Share', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('saveAndShareTitle'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -132,66 +136,66 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
                   child: AuthenticatedImage(
                     imageUrl: imageUrl,
                     fit: BoxFit.cover,
-                    fallbackLabel: 'Concept Art',
+                    fallbackLabel: l10n.t('fallbackConceptArt'),
                   ),
                 ),
               ),
             ),
             const SizedBox(height: 16),
             Text(
-              '${widget.project.title} • Concept Art',
+              l10n.t('projectConceptArtTitle', {'title': widget.project.title}),
               textAlign: TextAlign.center,
               style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
             Text(
-              'Fetched with Authorization header — tokens are never placed in the URL.',
+              l10n.t('authHeaderNote'),
               textAlign: TextAlign.center,
               style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12, height: 1.4),
             ),
             const SizedBox(height: 24),
-            const SectionTitle(title: 'Actions'),
+            SectionTitle(title: l10n.t('actionsSection')),
             const SizedBox(height: 12),
             _actionCard(
               icon: Icons.download_rounded,
-              title: 'Save to Gallery',
-              subtitle: 'High-resolution PNG to your photo library or Downloads',
+              title: l10n.t('saveToGallery'),
+              subtitle: l10n.t('saveToGallerySubtitle'),
               isLoading: _isSaving,
               onTap: () => _saveImage(apiService),
             ),
             const SizedBox(height: 12),
             _actionCard(
               icon: Icons.share_rounded,
-              title: 'Share to Social Media',
-              subtitle: 'Opens the native share sheet with your tuned concept',
+              title: l10n.t('shareToSocialMedia'),
+              subtitle: l10n.t('shareToSocialSubtitle'),
               isLoading: _isSharing,
               onTap: () => _shareImage(apiService),
             ),
             const SizedBox(height: 12),
             _actionCard(
               icon: Icons.link_rounded,
-              title: 'Copy Link',
-              subtitle: 'Copy authenticated API endpoint (requires Bearer token)',
-              onTap: () => _copyAuthenticatedEndpointHint(imageUrl),
+              title: l10n.t('copyLink'),
+              subtitle: l10n.t('copyLinkSubtitle'),
+              onTap: () => _copyAuthenticatedEndpointHint(l10n, imageUrl),
             ),
             const SizedBox(height: 24),
-            const SectionTitle(title: 'Share to'),
+            SectionTitle(title: l10n.t('shareToSection')),
             const SizedBox(height: 12),
             SoftCard(
               padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _socialButton('Instagram', const Color(0xFFE4405F), Icons.camera_alt_outlined, () => _shareImage(apiService)),
-                  _socialButton('Telegram', const Color(0xFF0088CC), Icons.send_rounded, () => _shareImage(apiService)),
-                  _socialButton('WhatsApp', const Color(0xFF25D366), Icons.chat_rounded, () => _shareImage(apiService)),
-                  _socialButton('X', TuneAITheme.textPrimary, Icons.tag_rounded, () => _shareImage(apiService)),
+                  _socialButton(l10n.t('instagram'), const Color(0xFFE4405F), Icons.camera_alt_outlined, () => _shareImage(apiService)),
+                  _socialButton(l10n.t('telegram'), const Color(0xFF0088CC), Icons.send_rounded, () => _shareImage(apiService)),
+                  _socialButton(l10n.t('whatsApp'), const Color(0xFF25D366), Icons.chat_rounded, () => _shareImage(apiService)),
+                  _socialButton(l10n.t('socialX'), TuneAITheme.textPrimary, Icons.tag_rounded, () => _shareImage(apiService)),
                 ],
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Social icons open the same secure share sheet — pick your app from there.',
+              l10n.t('socialShareSheetHint'),
               textAlign: TextAlign.center,
               style: GoogleFonts.outfit(color: TuneAITheme.textTertiary, fontSize: 11),
             ),

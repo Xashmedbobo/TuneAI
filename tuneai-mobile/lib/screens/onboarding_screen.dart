@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../services/auth_storage.dart';
 import 'auth_screen.dart';
 
@@ -9,7 +10,7 @@ class _OnboardingPage {
   final String title;
   final String subtitle;
 
-  const _OnboardingPage({
+  _OnboardingPage({
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -27,26 +28,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _controller = PageController();
   int _currentIndex = 0;
 
-  static const _pages = [
-    _OnboardingPage(
-      icon: Icons.style_outlined,
-      title: 'Turn Your Car Into a New Style',
-      subtitle:
-          'Upload a photo and explore fresh looks — widebody, JDM, stance, and more.',
-    ),
-    _OnboardingPage(
-      icon: Icons.auto_awesome_outlined,
-      title: 'AI-Powered Custom Builds',
-      subtitle:
-          'Fine-tune body kits, wheels, and finishes with intelligent styling suggestions.',
-    ),
-    _OnboardingPage(
-      icon: Icons.garage_outlined,
-      title: 'Save & Share Your Garage',
-      subtitle:
-          'Keep every render in your garage and share standout concepts with friends.',
-    ),
-  ];
+  List<_OnboardingPage> _pages(AppLocalizations l10n) => [
+        _OnboardingPage(
+          icon: Icons.style_outlined,
+          title: l10n.t('onboardingTitle1'),
+          subtitle: l10n.t('onboardingSubtitle1'),
+        ),
+        _OnboardingPage(
+          icon: Icons.auto_awesome_outlined,
+          title: l10n.t('onboardingTitle2'),
+          subtitle: l10n.t('onboardingSubtitle2'),
+        ),
+        _OnboardingPage(
+          icon: Icons.garage_outlined,
+          title: l10n.t('onboardingTitle3'),
+          subtitle: l10n.t('onboardingSubtitle3'),
+        ),
+      ];
 
   Future<void> _completeOnboarding() async {
     await AuthStorage.setOnboardingCompleted();
@@ -56,8 +54,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  void _onNext() {
-    if (_currentIndex < _pages.length - 1) {
+  void _onNext(List<_OnboardingPage> pages) {
+    if (_currentIndex < pages.length - 1) {
       _controller.nextPage(
         duration: const Duration(milliseconds: 320),
         curve: Curves.easeOutCubic,
@@ -75,6 +73,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final pages = _pages(l10n);
+
     return Scaffold(
       backgroundColor: TuneAITheme.background,
       body: SafeArea(
@@ -89,7 +90,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: TextButton(
                       onPressed: _completeOnboarding,
                       child: Text(
-                        'Skip',
+                        l10n.t('skip'),
                         style: GoogleFonts.outfit(
                           color: TuneAITheme.textSecondary,
                           fontWeight: FontWeight.w600,
@@ -101,10 +102,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Expanded(
                     child: PageView.builder(
                       controller: _controller,
-                      itemCount: _pages.length,
+                      itemCount: pages.length,
                       onPageChanged: (i) => setState(() => _currentIndex = i),
                       itemBuilder: (context, index) {
-                        final page = _pages[index];
+                        final page = pages[index];
                         return Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -172,7 +173,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: List.generate(
-                      _pages.length,
+                      pages.length,
                       (i) => AnimatedContainer(
                         duration: const Duration(milliseconds: 250),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -200,7 +201,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 shadowColor: TuneAITheme.primary.withValues(alpha: 0.4),
                 shape: const CircleBorder(),
                 child: InkWell(
-                  onTap: _onNext,
+                  onTap: () => _onNext(pages),
                   customBorder: const CircleBorder(),
                   child: Container(
                     width: 64,
@@ -210,7 +211,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       boxShadow: TuneAITheme.softShadow,
                     ),
                     child: Icon(
-                      _currentIndex < _pages.length - 1
+                      _currentIndex < pages.length - 1
                           ? Icons.arrow_forward_rounded
                           : Icons.check_rounded,
                       color: Colors.white,

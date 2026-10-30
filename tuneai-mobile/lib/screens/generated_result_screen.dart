@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../models/car_project.dart';
 import '../models/generation_request.dart';
 import '../providers/tuning_provider.dart';
@@ -40,8 +41,13 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
     );
   }
 
+  String _translateTargetParts(AppLocalizations l10n, String parts) {
+    return parts.split(',').map((part) => l10n.maybeTranslate(part.trim())).join(', ');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final apiService = context.read<ApiService>();
     final tuning = context.read<TuningProvider>();
     final imageUrl = apiService.getGeneratedImageUrl(widget.imageId);
@@ -49,7 +55,7 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
     return Scaffold(
       backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: Text('Your result', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('yourResult'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -66,7 +72,7 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
                   child: AuthenticatedImage(
                     imageUrl: imageUrl,
                     fit: BoxFit.cover,
-                    fallbackLabel: 'AI concept render',
+                    fallbackLabel: l10n.t('fallbackAiConceptRender'),
                     fallbackIcon: Icons.auto_awesome_rounded,
                   ),
                 ),
@@ -81,7 +87,7 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          widget.request.style,
+                          l10n.maybeTranslate(widget.request.style),
                           style: GoogleFonts.outfit(fontSize: 22, fontWeight: FontWeight.w800),
                         ),
                       ),
@@ -104,13 +110,13 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '${widget.project.displayName} · AI concept',
+                    l10n.t('resultSubtitle', {'displayName': widget.project.displayName}),
                     style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 14),
                   ),
                   if (widget.request.targetParts != null) ...[
                     const SizedBox(height: 12),
                     Text(
-                      widget.request.targetParts!,
+                      _translateTargetParts(l10n, widget.request.targetParts!),
                       style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 13, height: 1.4),
                     ),
                   ],
@@ -122,17 +128,17 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
                       children: [
                         _IconAction(
                           icon: Icons.download_rounded,
-                          label: 'Download',
+                          label: l10n.download,
                           onTap: _openSaveShare,
                         ),
                         _IconAction(
                           icon: Icons.share_outlined,
-                          label: 'Share',
+                          label: l10n.share,
                           onTap: _openSaveShare,
                         ),
                         _IconAction(
                           icon: _isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                          label: 'Favorite',
+                          label: l10n.t('favorite'),
                           color: _isFavorite ? TuneAITheme.danger : TuneAITheme.textPrimary,
                           onTap: () async {
                             final newFav = await tuning.toggleFavorite(widget.imageId);
@@ -144,7 +150,7 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
                   ),
                   const SizedBox(height: 16),
                   PrimaryButton(
-                    label: 'Generate again',
+                    label: l10n.t('generateAgain'),
                     icon: Icons.refresh_rounded,
                     onPressed: () {
                       Navigator.of(context).pushReplacement(
@@ -165,7 +171,7 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
                             );
                           },
                           icon: const Icon(Icons.tune_rounded, size: 20),
-                          label: const Text('Edit options'),
+                          label: Text(l10n.t('editOptions')),
                         ),
                       ),
                       if (widget.project.hasOriginalImage) ...[
@@ -183,7 +189,7 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
                               );
                             },
                             icon: const Icon(Icons.compare_arrows_rounded, size: 20),
-                            label: const Text('Before / after'),
+                            label: Text(l10n.t('beforeAfter')),
                           ),
                         ),
                       ],
@@ -191,7 +197,7 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
                   ),
                   const SizedBox(height: 12),
                   PrimaryButton(
-                    label: 'Save & share',
+                    label: l10n.t('saveAndShare'),
                     icon: Icons.ios_share_rounded,
                     onPressed: _openSaveShare,
                   ),

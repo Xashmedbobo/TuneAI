@@ -7,6 +7,7 @@ import '../providers/auth_provider.dart';
 import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/authenticated_image.dart';
+import '../l10n/app_localizations.dart';
 import '../widgets/ui_kit.dart';
 import 'generation_progress_screen.dart';
 import 'image_picker_screen.dart';
@@ -28,6 +29,7 @@ class TuningStudioScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final tuning = context.watch<TuningProvider>();
     final auth = context.watch<AuthProvider>();
     final apiService = context.read<ApiService>();
@@ -38,7 +40,7 @@ class TuningStudioScreen extends StatelessWidget {
       backgroundColor: TuneAITheme.background,
       appBar: AppBar(
         title: Text(
-          'Tuning Studio',
+          l10n.t('tuningStudio'),
           style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
         ),
         actions: [
@@ -79,7 +81,7 @@ class TuningStudioScreen extends StatelessWidget {
                                     ? AuthenticatedImage(
                                         imageUrl: apiService.getProjectImageUrl(project.id),
                                         fit: BoxFit.cover,
-                                        fallbackLabel: 'Vehicle Preview',
+                                        fallbackLabel: l10n.t('fallbackVehiclePreview'),
                                       )
                                     : _PhotoPlaceholder(onChoose: () => _openImagePicker(context)),
                               ),
@@ -99,7 +101,7 @@ class TuningStudioScreen extends StatelessWidget {
                                         const Icon(Icons.check_circle_rounded, color: TuneAITheme.success, size: 16),
                                         const SizedBox(width: 4),
                                         Text(
-                                          'Photo ready',
+                                          l10n.t('photoReady'),
                                           style: GoogleFonts.outfit(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w600,
@@ -138,7 +140,7 @@ class TuningStudioScreen extends StatelessWidget {
                               _ThumbnailStrip(hasPhoto: project.hasOriginalImage),
                               const SizedBox(height: 14),
                               PrimaryButton(
-                                label: project.hasOriginalImage ? 'Change Photo' : 'Choose Photo',
+                                label: project.hasOriginalImage ? l10n.t('changePhoto') : l10n.t('choosePhoto'),
                                 icon: Icons.add_photo_alternate_outlined,
                                 onPressed: () => _openImagePicker(context),
                               ),
@@ -150,8 +152,8 @@ class TuningStudioScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   SectionTitle(
-                    title: 'Style',
-                    actionLabel: 'See all',
+                    title: l10n.t('styleSection'),
+                    actionLabel: l10n.t('seeAll'),
                     onAction: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const StyleSelectionScreen()),
@@ -190,7 +192,9 @@ class TuningStudioScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                tuning.selectedStyle?.name ?? 'Select a style',
+                                tuning.selectedStyle != null
+                                    ? l10n.maybeTranslate(tuning.selectedStyle!.name)
+                                    : l10n.t('selectAStyle'),
                                 style: GoogleFonts.outfit(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 16,
@@ -198,7 +202,9 @@ class TuningStudioScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                tuning.selectedStyle?.description ?? 'Pick an aesthetic for your build',
+                                tuning.selectedStyle?.description != null
+                                    ? l10n.maybeTranslate(tuning.selectedStyle!.description)
+                                    : l10n.t('pickAestheticForBuild'),
                                 style: GoogleFonts.outfit(
                                   color: TuneAITheme.textSecondary,
                                   fontSize: 12,
@@ -215,8 +221,8 @@ class TuningStudioScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   SectionTitle(
-                    title: 'Options',
-                    actionLabel: 'Configure',
+                    title: l10n.t('optionsSection'),
+                    actionLabel: l10n.t('configure'),
                     onAction: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const TuningOptionsScreen()),
@@ -234,7 +240,7 @@ class TuningStudioScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${tuning.selectedParts.length} parts selected',
+                          l10n.t('partsSelectedCount', {'count': '${tuning.selectedParts.length}'}),
                           style: GoogleFonts.outfit(
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
@@ -244,7 +250,7 @@ class TuningStudioScreen extends StatelessWidget {
                         const SizedBox(height: 12),
                         if (tuning.selectedParts.isEmpty)
                           Text(
-                            'Tap to choose body kit, spoiler, wheels & more',
+                            l10n.t('tapToChooseParts'),
                             style: GoogleFonts.outfit(
                               color: TuneAITheme.textTertiary,
                               fontSize: 13,
@@ -262,7 +268,7 @@ class TuningStudioScreen extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(20),
                                 ),
                                 child: Text(
-                                  part,
+                                  l10n.maybeTranslate(part),
                                   style: GoogleFonts.outfit(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
@@ -277,8 +283,8 @@ class TuningStudioScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   SectionTitle(
-                    title: 'Prompt',
-                    actionLabel: 'Edit',
+                    title: l10n.t('promptSection'),
+                    actionLabel: l10n.edit,
                     onAction: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const PromptInputScreen()),
@@ -301,7 +307,7 @@ class TuningStudioScreen extends StatelessWidget {
                           child: Text(
                             tuning.customPrompt.isNotEmpty
                                 ? tuning.customPrompt
-                                : 'Add optional details — stance, finishes, lighting…',
+                                : l10n.t('promptPlaceholder'),
                             style: GoogleFonts.outfit(
                               fontSize: 14,
                               height: 1.45,
@@ -333,7 +339,7 @@ class TuningStudioScreen extends StatelessWidget {
             child: SafeArea(
               top: false,
               child: PrimaryButton(
-                label: hasCredits ? 'Generate (1 credit)' : 'Get credits to generate',
+                label: hasCredits ? l10n.t('generateOneCredit') : l10n.t('getCreditsToGenerate'),
                 icon: hasCredits ? Icons.auto_awesome_rounded : Icons.bolt_rounded,
                 onPressed: () {
                   if (hasCredits) {
@@ -383,14 +389,15 @@ class _PhotoPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Container(
       color: TuneAITheme.primarySoft,
       child: EmptyState(
         icon: Icons.directions_car_filled_rounded,
-        title: 'Add your car photo',
-        subtitle: 'Clear side or 3/4 angle works best for AI tuning.',
+        title: l10n.t('addYourCarPhoto'),
+        subtitle: l10n.t('addCarPhotoSubtitle'),
         action: PrimaryButton(
-          label: 'Choose Photo',
+          label: l10n.t('choosePhoto'),
           icon: Icons.add_a_photo_outlined,
           expanded: false,
           onPressed: onChoose,

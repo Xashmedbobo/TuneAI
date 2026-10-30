@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../models/car_project.dart';
 import '../models/generation_request.dart';
 import '../providers/garage_provider.dart';
@@ -40,31 +41,45 @@ class _GarageScreenState extends State<GarageScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add Vehicle to Garage'),
+      builder: (ctx) {
+        final l10n = ctx.l10n;
+        return AlertDialog(
+        title: Text(l10n.t('addVehicleToGarage')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: titleCtrl,
-                decoration: const InputDecoration(labelText: 'Project Name', hintText: 'e.g. Midnight Supra'),
+                decoration: InputDecoration(
+                  labelText: l10n.t('projectName'),
+                  hintText: l10n.t('hintProjectName'),
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: makeCtrl,
-                decoration: const InputDecoration(labelText: 'Make', hintText: 'e.g. Toyota'),
+                decoration: InputDecoration(
+                  labelText: l10n.t('make'),
+                  hintText: l10n.t('hintMake'),
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: modelCtrl,
-                decoration: const InputDecoration(labelText: 'Model', hintText: 'e.g. GR Supra'),
+                decoration: InputDecoration(
+                  labelText: l10n.t('model'),
+                  hintText: l10n.t('hintModel'),
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: yearCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Year', hintText: 'e.g. 2024'),
+                decoration: InputDecoration(
+                  labelText: l10n.t('year'),
+                  hintText: l10n.t('hintYear'),
+                ),
               ),
             ],
           ),
@@ -72,7 +87,7 @@ class _GarageScreenState extends State<GarageScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n.t('cancel')),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -97,10 +112,11 @@ class _GarageScreenState extends State<GarageScreen> {
                 }
               }
             },
-            child: const Text('Create vehicle'),
+            child: Text(l10n.t('createVehicle')),
           ),
         ],
-      ),
+      );
+      },
     );
   }
 
@@ -111,18 +127,21 @@ class _GarageScreenState extends State<GarageScreen> {
   Future<void> _confirmDelete(CarProject project) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete vehicle?'),
-        content: Text('Remove "${project.title}" from your garage? This cannot be undone.'),
+      builder: (ctx) {
+        final dialogL10n = ctx.l10n;
+        return AlertDialog(
+        title: Text(dialogL10n.t('deleteVehicleQuestion')),
+        content: Text(dialogL10n.t('removeFromGarageConfirm', {'title': project.title})),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(dialogL10n.t('cancel'))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: TuneAITheme.danger),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Delete'),
+            child: Text(dialogL10n.t('delete')),
           ),
         ],
-      ),
+      );
+      },
     );
     if (confirmed == true && mounted) {
       await context.read<GarageProvider>().deleteProject(project.id);
@@ -138,6 +157,7 @@ class _GarageScreenState extends State<GarageScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final garage = context.watch<GarageProvider>();
     final tuning = context.watch<TuningProvider>();
     final apiService = context.read<ApiService>();
@@ -149,7 +169,7 @@ class _GarageScreenState extends State<GarageScreen> {
     return Scaffold(
       backgroundColor: TuneAITheme.background,
       appBar: AppBar(
-        title: Text('My Garage', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('myGarage'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -159,7 +179,7 @@ class _GarageScreenState extends State<GarageScreen> {
             child: Row(
               children: [
                 FilterChip(
-                  label: Text('Active ($activeCount)'),
+                  label: Text(l10n.t('activeCount', {'count': '$activeCount'})),
                   selected: !_showArchived,
                   onSelected: (val) {
                     if (val) setState(() => _showArchived = false);
@@ -173,7 +193,7 @@ class _GarageScreenState extends State<GarageScreen> {
                 ),
                 const SizedBox(width: 8),
                 FilterChip(
-                  label: Text('Archived ($archivedCount)'),
+                  label: Text(l10n.t('archivedCount', {'count': '$archivedCount'})),
                   selected: _showArchived,
                   onSelected: (val) {
                     if (val) setState(() => _showArchived = true);
@@ -202,10 +222,10 @@ class _GarageScreenState extends State<GarageScreen> {
                   : garage.errorMessage != null && filteredProjects.isEmpty
                       ? EmptyState(
                           icon: Icons.cloud_off_rounded,
-                          title: 'Could not load garage',
+                          title: l10n.t('couldNotLoadGarage'),
                           subtitle: garage.errorMessage!,
                           action: PrimaryButton(
-                            label: 'Retry',
+                            label: l10n.t('retry'),
                             icon: Icons.refresh_rounded,
                             expanded: false,
                             onPressed: () => garage.fetchProjects(),
@@ -214,13 +234,13 @@ class _GarageScreenState extends State<GarageScreen> {
                       : filteredProjects.isEmpty
                           ? EmptyState(
                               icon: Icons.directions_car_outlined,
-                              title: _showArchived ? 'No archived vehicles' : 'No active vehicles',
+                              title: _showArchived ? l10n.t('noArchivedVehicles') : l10n.t('noActiveVehicles'),
                               subtitle: _showArchived
-                                  ? 'Archived builds will appear here.'
-                                  : 'Add a car to start generating AI designs.',
+                                  ? l10n.t('archivedBuildsAppearHere')
+                                  : l10n.t('addCarToStartDesigns'),
                               action: !_showArchived
                                   ? PrimaryButton(
-                                      label: 'Add vehicle',
+                                      label: l10n.t('addVehicle'),
                                       icon: Icons.add_rounded,
                                       expanded: false,
                                       onPressed: _showAddProjectDialog,
@@ -302,6 +322,7 @@ class _GarageProjectCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return SoftCard(
       padding: EdgeInsets.zero,
       onTap: onTap,
@@ -318,7 +339,7 @@ class _GarageProjectCard extends StatelessWidget {
                       ? AuthenticatedImage(
                           imageUrl: apiService.getProjectImageUrl(project.id),
                           fit: BoxFit.cover,
-                          fallbackLabel: 'Vehicle',
+                          fallbackLabel: l10n.t('fallbackLabelVehicle'),
                         )
                       : Material(
                           color: TuneAITheme.surfaceMuted,
@@ -330,7 +351,7 @@ class _GarageProjectCard extends StatelessWidget {
                                 Icon(Icons.add_a_photo_outlined, color: TuneAITheme.textTertiary, size: 32),
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Add photo',
+                                  l10n.t('addPhoto'),
                                   style: GoogleFonts.outfit(
                                     fontSize: 11,
                                     color: TuneAITheme.textSecondary,
@@ -370,13 +391,13 @@ class _GarageProjectCard extends StatelessWidget {
                       }
                     },
                     itemBuilder: (ctx) => [
-                      const PopupMenuItem(value: 'studio', child: Text('Open studio')),
-                      const PopupMenuItem(value: 'upload', child: Text('Upload photo')),
+                      PopupMenuItem(value: 'studio', child: Text(l10n.t('openStudio'))),
+                      PopupMenuItem(value: 'upload', child: Text(l10n.t('uploadPhoto'))),
                       PopupMenuItem(
                         value: 'archive',
-                        child: Text(project.isArchived ? 'Unarchive' : 'Archive'),
+                        child: Text(project.isArchived ? l10n.t('unarchive') : l10n.t('archive')),
                       ),
-                      const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      PopupMenuItem(value: 'delete', child: Text(l10n.t('delete'))),
                     ],
                   ),
                 ),
@@ -407,7 +428,7 @@ class _GarageProjectCard extends StatelessWidget {
                     Icon(Icons.auto_awesome_rounded, size: 14, color: TuneAITheme.primary),
                     const SizedBox(width: 4),
                     Text(
-                      '$designCount designs',
+                      l10n.t('designCount', {'count': '$designCount'}),
                       style: GoogleFonts.outfit(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -432,6 +453,7 @@ class _AddNewCarCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -458,7 +480,7 @@ class _AddNewCarCard extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                'Add New Car',
+                l10n.t('addNewCar'),
                 style: GoogleFonts.outfit(fontWeight: FontWeight.w700, color: TuneAITheme.primary),
               ),
             ],

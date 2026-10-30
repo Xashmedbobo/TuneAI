@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../models/car_project.dart';
 import '../services/api_service.dart';
 import '../widgets/authenticated_image.dart';
@@ -33,14 +34,17 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final apiService = context.read<ApiService>();
     final originalUrl = apiService.getProjectImageUrl(widget.project.id);
     final generatedUrl = apiService.getGeneratedImageUrl(widget.generatedImageId);
+    final beforeLabel = l10n.t('before');
+    final afterLabel = l10n.t('after');
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'Before & After',
+          l10n.t('beforeAndAfter'),
           style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
         ),
       ),
@@ -51,11 +55,11 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: _modeChip('Slider', _CompareMode.slider, Icons.compare),
+                  child: _modeChip(l10n.t('slider'), _CompareMode.slider, Icons.compare),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _modeChip('Toggle', _CompareMode.toggle, Icons.swap_horiz_rounded),
+                  child: _modeChip(l10n.t('toggle'), _CompareMode.toggle, Icons.swap_horiz_rounded),
                 ),
               ],
             ),
@@ -66,9 +70,9 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(
                 children: [
-                  _layoutChip('Horizontal', _CompareLayout.horizontal, Icons.swap_horiz_rounded),
+                  _layoutChip(l10n.t('horizontal'), _CompareLayout.horizontal, Icons.swap_horiz_rounded),
                   const SizedBox(width: 8),
-                  _layoutChip('Vertical', _CompareLayout.vertical, Icons.swap_vert_rounded),
+                  _layoutChip(l10n.t('vertical'), _CompareLayout.vertical, Icons.swap_vert_rounded),
                 ],
               ),
             ),
@@ -81,7 +85,7 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
                 children: [
                   Expanded(
                     child: FilterChip(
-                      label: const Text('Before'),
+                      label: Text(beforeLabel),
                       selected: !_showAfter,
                       onSelected: (v) {
                         if (v) setState(() => _showAfter = false);
@@ -97,7 +101,7 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilterChip(
-                      label: const Text('After'),
+                      label: Text(afterLabel),
                       selected: _showAfter,
                       onSelected: (v) {
                         if (v) setState(() => _showAfter = true);
@@ -129,6 +133,8 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
                           onSplitChanged: (v) => setState(() => _split = v),
                           beforeUrl: originalUrl,
                           afterUrl: generatedUrl,
+                          beforeLabel: beforeLabel,
+                          afterLabel: afterLabel,
                         )
                       : Stack(
                           fit: StackFit.expand,
@@ -137,9 +143,9 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
                               key: ValueKey(_showAfter ? 'after_$generatedUrl' : 'before_$originalUrl'),
                               imageUrl: _showAfter ? generatedUrl : originalUrl,
                               fit: BoxFit.cover,
-                              fallbackLabel: _showAfter ? 'After' : 'Before',
+                              fallbackLabel: _showAfter ? afterLabel : beforeLabel,
                             ),
-                            _imageLabel(_showAfter ? 'After' : 'Before'),
+                            _imageLabel(_showAfter ? afterLabel : beforeLabel),
                           ],
                         ),
                 ),
@@ -150,7 +156,7 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               child: PrimaryButton(
-                label: _showAfter ? 'Show Before' : 'Show After',
+                label: _showAfter ? l10n.t('showBefore') : l10n.t('showAfter'),
                 icon: Icons.touch_app_outlined,
                 onPressed: () => setState(() => _showAfter = !_showAfter),
               ),
@@ -159,7 +165,7 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               child: Text(
-                'Drag the handle to compare original and tuned renders.',
+                l10n.t('dragHandleCompare'),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 13),
               ),
@@ -229,6 +235,8 @@ class _SplitCompareView extends StatelessWidget {
   final ValueChanged<double> onSplitChanged;
   final String beforeUrl;
   final String afterUrl;
+  final String beforeLabel;
+  final String afterLabel;
 
   const _SplitCompareView({
     required this.layout,
@@ -236,6 +244,8 @@ class _SplitCompareView extends StatelessWidget {
     required this.onSplitChanged,
     required this.beforeUrl,
     required this.afterUrl,
+    required this.beforeLabel,
+    required this.afterLabel,
   });
 
   @override
@@ -253,14 +263,14 @@ class _SplitCompareView extends StatelessWidget {
             AuthenticatedImage(
               imageUrl: beforeUrl,
               fit: BoxFit.cover,
-              fallbackLabel: 'Before',
+              fallbackLabel: beforeLabel,
             ),
             ClipRect(
               clipper: _FractionClipper(fraction: split, vertical: vertical),
               child: AuthenticatedImage(
                 imageUrl: afterUrl,
                 fit: BoxFit.cover,
-                fallbackLabel: 'After',
+                fallbackLabel: afterLabel,
               ),
             ),
             Positioned(
@@ -292,12 +302,12 @@ class _SplitCompareView extends StatelessWidget {
             Positioned(
               left: 12,
               top: 12,
-              child: _pill('Before'),
+              child: _pill(beforeLabel),
             ),
             Positioned(
               right: 12,
               top: 12,
-              child: _pill('After'),
+              child: _pill(afterLabel),
             ),
             GestureDetector(
               behavior: HitTestBehavior.translucent,

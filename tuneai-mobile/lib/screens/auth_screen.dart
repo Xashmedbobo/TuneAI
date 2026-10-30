@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/ui_kit.dart';
 import 'home_screen.dart';
@@ -42,11 +43,12 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _handleLogin() async {
+    final l10n = context.l10n;
     final email = _loginEmailController.text.trim();
     final password = _loginPasswordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      _showToast('Please enter your email or phone and password.');
+      _showToast(l10n.t('pleaseEnterEmailAndPassword'));
       return;
     }
 
@@ -58,22 +60,28 @@ class _AuthScreenState extends State<AuthScreen> {
         MaterialPageRoute(builder: (_) => const HomeScreen()),
       );
     } else if (mounted) {
-      _showToast(auth.errorMessage ?? 'Login failed.');
+      final msg = auth.errorMessage;
+      _showToast(
+        msg != null && msg.isNotEmpty
+            ? l10n.maybeTranslate(msg)
+            : l10n.t('loginFailed'),
+      );
     }
   }
 
   Future<void> _handleRegister() async {
+    final l10n = context.l10n;
     final name = _regNameController.text.trim();
     final email = _regEmailController.text.trim();
     final password = _regPasswordController.text;
 
     if (name.isEmpty || email.isEmpty || password.isEmpty) {
-      _showToast('Please complete all registration fields.');
+      _showToast(l10n.t('pleaseCompleteRegistrationFields'));
       return;
     }
 
     if (password.length < 6) {
-      _showToast('Password must be at least 6 characters.');
+      _showToast(l10n.t('passwordMinSixCharacters'));
       return;
     }
 
@@ -85,7 +93,12 @@ class _AuthScreenState extends State<AuthScreen> {
         MaterialPageRoute(builder: (_) => const HomeScreen()),
       );
     } else if (mounted) {
-      _showToast(auth.errorMessage ?? 'Registration failed.');
+      final msg = auth.errorMessage;
+      _showToast(
+        msg != null && msg.isNotEmpty
+            ? l10n.maybeTranslate(msg)
+            : l10n.t('registrationFailed'),
+      );
     }
   }
 
@@ -96,11 +109,12 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _showComingSoon() {
-    _showToast('Coming soon');
+    _showToast(context.l10n.t('comingSoon'));
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final auth = context.watch<AuthProvider>();
     final isLoading = auth.status == AuthStatus.loading;
     final isLogin = _segmentIndex == 0;
@@ -122,7 +136,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
               const SizedBox(height: 24),
               Text(
-                'Welcome to TuneAI',
+                l10n.t('welcomeToTuneAI'),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.outfit(
                   fontSize: 26,
@@ -132,7 +146,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Sign in to your garage or create an account',
+                l10n.t('signInOrCreateAccount'),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.outfit(
                   fontSize: 14,
@@ -171,7 +185,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
               const SizedBox(height: 20),
               PrimaryButton(
-                label: isLogin ? 'Login' : 'Register',
+                label: isLogin ? l10n.t('login') : l10n.t('register'),
                 loading: isLoading,
                 onPressed: isLoading
                     ? null
@@ -180,7 +194,7 @@ class _AuthScreenState extends State<AuthScreen> {
               if (kDebugMode && isLogin) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'Debug only: local seed credentials are pre-filled.',
+                  l10n.t('debugSeedCredentials'),
                   textAlign: TextAlign.center,
                   style: GoogleFonts.outfit(
                     color: TuneAITheme.warning,
@@ -195,7 +209,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Text(
-                      'or continue with',
+                      l10n.t('orContinueWith'),
                       style: GoogleFonts.outfit(
                         fontSize: 13,
                         color: TuneAITheme.textSecondary,
@@ -211,19 +225,19 @@ class _AuthScreenState extends State<AuthScreen> {
                 children: [
                   _SocialIconButton(
                     icon: Icons.g_mobiledata_rounded,
-                    label: 'Google',
+                    label: l10n.t('google'),
                     onTap: _showComingSoon,
                   ),
                   const SizedBox(width: 16),
                   _SocialIconButton(
                     icon: Icons.apple,
-                    label: 'Apple',
+                    label: l10n.t('apple'),
                     onTap: _showComingSoon,
                   ),
                   const SizedBox(width: 16),
                   _SocialIconButton(
                     icon: Icons.send_rounded,
-                    label: 'Telegram',
+                    label: l10n.t('telegram'),
                     onTap: _showComingSoon,
                   ),
                 ],
@@ -248,6 +262,7 @@ class _AuthSegmentedControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -257,8 +272,8 @@ class _AuthSegmentedControl extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _segmentTab('Login', 0),
-          _segmentTab('Register', 1),
+          _segmentTab(l10n.t('login'), 0),
+          _segmentTab(l10n.t('register'), 1),
         ],
       ),
     );
@@ -308,15 +323,16 @@ class _LoginForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
           controller: emailController,
           keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(
-            labelText: 'Email or Phone',
-            prefixIcon: Icon(Icons.alternate_email_rounded, color: TuneAITheme.textSecondary),
+          decoration: InputDecoration(
+            labelText: l10n.t('emailOrPhone'),
+            prefixIcon: const Icon(Icons.alternate_email_rounded, color: TuneAITheme.textSecondary),
           ),
         ),
         const SizedBox(height: 16),
@@ -324,7 +340,7 @@ class _LoginForm extends StatelessWidget {
           controller: passwordController,
           obscureText: obscurePassword,
           decoration: InputDecoration(
-            labelText: 'Password',
+            labelText: l10n.t('password'),
             prefixIcon: const Icon(Icons.lock_outline_rounded, color: TuneAITheme.textSecondary),
             suffixIcon: IconButton(
               icon: Icon(
@@ -358,23 +374,24 @@ class _RegisterForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
           controller: nameController,
-          decoration: const InputDecoration(
-            labelText: 'Display Name',
-            prefixIcon: Icon(Icons.person_outline_rounded, color: TuneAITheme.textSecondary),
+          decoration: InputDecoration(
+            labelText: l10n.t('displayName'),
+            prefixIcon: const Icon(Icons.person_outline_rounded, color: TuneAITheme.textSecondary),
           ),
         ),
         const SizedBox(height: 14),
         TextField(
           controller: emailController,
           keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(
-            labelText: 'Email or Phone',
-            prefixIcon: Icon(Icons.alternate_email_rounded, color: TuneAITheme.textSecondary),
+          decoration: InputDecoration(
+            labelText: l10n.t('emailOrPhone'),
+            prefixIcon: const Icon(Icons.alternate_email_rounded, color: TuneAITheme.textSecondary),
           ),
         ),
         const SizedBox(height: 14),
@@ -382,7 +399,7 @@ class _RegisterForm extends StatelessWidget {
           controller: passwordController,
           obscureText: obscurePassword,
           decoration: InputDecoration(
-            labelText: 'Password (min. 6 characters)',
+            labelText: l10n.t('passwordMinSixLabel'),
             prefixIcon: const Icon(Icons.lock_outline_rounded, color: TuneAITheme.textSecondary),
             suffixIcon: IconButton(
               icon: Icon(

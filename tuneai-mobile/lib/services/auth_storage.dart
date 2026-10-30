@@ -8,6 +8,7 @@ class AuthStorage {
   static const String _keyUser = 'tuneai_current_user';
   static const String _keyOnboardingCompleted = 'tuneai_onboarding_completed';
   static const String _keyCustomApiBaseUrl = 'tuneai_custom_api_base_url';
+  static const String _keyLocaleCode = 'tuneai_locale_code';
 
   static Future<void> saveAuthData({
     required String accessToken,
@@ -64,6 +65,16 @@ class AuthStorage {
   static Future<void> setCustomApiBaseUrl(String url) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyCustomApiBaseUrl, url);
+  }
+
+  static Future<String?> getLocaleCode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyLocaleCode);
+  }
+
+  static Future<void> setLocaleCode(String code) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyLocaleCode, code);
   }
 
   static Future<void> clearAuthData() async {

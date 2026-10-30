@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../providers/credits_provider.dart';
 import '../widgets/ui_kit.dart';
 import 'purchase_credits_screen.dart';
@@ -29,11 +30,12 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final credits = context.watch<CreditsProvider>();
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Credits & History', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('creditsAndHistory'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8),
@@ -58,7 +60,7 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
               child: Column(
                 children: [
                   Text(
-                    'Available balance',
+                    l10n.t('availableBalance'),
                     style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 13),
                   ),
                   const SizedBox(height: 8),
@@ -77,7 +79,7 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        'Credits',
+                        l10n.t('credits'),
                         style: GoogleFonts.outfit(
                           color: TuneAITheme.primary,
                           fontWeight: FontWeight.w700,
@@ -88,7 +90,7 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
                   ),
                   const SizedBox(height: 16),
                   PrimaryButton(
-                    label: 'Buy Credits',
+                    label: l10n.t('buyCredits'),
                     icon: Icons.add_rounded,
                     onPressed: () {
                       Navigator.of(context).push(
@@ -100,7 +102,7 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
               ),
             ),
             const SizedBox(height: 28),
-            const SectionTitle(title: 'Transactions'),
+            SectionTitle(title: l10n.t('transactions')),
             const SizedBox(height: 12),
             if (credits.isLoading)
               const Padding(
@@ -110,8 +112,8 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
             else if (credits.transactions.isEmpty)
               EmptyState(
                 icon: Icons.receipt_long_rounded,
-                title: 'No transactions yet',
-                subtitle: 'Purchases and tuning usage will show up here.',
+                title: l10n.t('noTransactionsYet'),
+                subtitle: l10n.t('noTransactionsSubtitle'),
               )
             else
               ...credits.transactions.map((txn) {
@@ -141,12 +143,15 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                txn.description,
+                                l10n.maybeTranslate(txn.description),
                                 style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${txn.transactionType} • ${_formatDate(txn.createdAtUtc.toLocal())}',
+                                l10n.t('transactionMeta', {
+                                  'transactionType': l10n.maybeTranslate(txn.transactionType),
+                                  'dateTime': _formatDate(txn.createdAtUtc.toLocal()),
+                                }),
                                 style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 11),
                               ),
                             ],

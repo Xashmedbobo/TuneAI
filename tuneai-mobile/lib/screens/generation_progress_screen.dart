@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../models/car_project.dart';
 import '../providers/auth_provider.dart';
 import '../providers/credits_provider.dart';
@@ -23,11 +24,11 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
   int _stepIndex = 0;
   double _displayProgress = 0.08;
 
-  final List<_ProgressStep> _steps = const [
-    _ProgressStep('Analyzing photo', Icons.photo_camera_outlined),
-    _ProgressStep('Applying style', Icons.palette_outlined),
-    _ProgressStep('Rendering details', Icons.auto_awesome_outlined),
-    _ProgressStep('Saving your concept', Icons.cloud_done_outlined),
+  static const List<_ProgressStep> _steps = [
+    _ProgressStep('progressAnalyzingPhoto', Icons.photo_camera_outlined),
+    _ProgressStep('progressApplyingStyle', Icons.palette_outlined),
+    _ProgressStep('progressRenderingDetails', Icons.auto_awesome_outlined),
+    _ProgressStep('progressSavingConcept', Icons.cloud_done_outlined),
   ];
 
   @override
@@ -79,10 +80,11 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
     }
 
     if (tuning.state != TuningState.failed) {
+      final l10n = context.l10n;
       tuning.markGenerationIncomplete(
         result == null
-            ? 'Generation did not return a completed result.'
-            : 'Generation finished without a usable image. Status: ${result.status}.',
+            ? l10n.t('generationDidNotReturnCompleted')
+            : l10n.t('generationFinishedWithoutImage', {'status': result.status}),
       );
     }
   }
@@ -104,6 +106,7 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final tuning = context.watch<TuningProvider>();
     final isFailed = tuning.state == TuningState.failed;
 
@@ -112,20 +115,20 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
       appBar: AppBar(
         automaticallyImplyLeading: isFailed,
         title: Text(
-          isFailed ? 'Generation failed' : 'Generating',
+          isFailed ? l10n.t('generationFailed') : l10n.t('generating'),
           style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
         ),
       ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-          child: isFailed ? _buildFailure(tuning) : _buildProgress(tuning),
+          child: isFailed ? _buildFailure(tuning, l10n) : _buildProgress(tuning, l10n),
         ),
       ),
     );
   }
 
-  Widget _buildProgress(TuningProvider tuning) {
+  Widget _buildProgress(TuningProvider tuning, AppLocalizations l10n) {
     return Column(
       children: [
         const Spacer(),
@@ -155,7 +158,7 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '$_percent%',
+                    l10n.t('percentComplete', {'percent': '$_percent'}),
                     style: GoogleFonts.outfit(
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
@@ -169,13 +172,15 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
         ),
         const SizedBox(height: 28),
         Text(
-          'Tuning ${widget.project.title}',
+          l10n.t('tuningProjectTitle', {'title': widget.project.title}),
           textAlign: TextAlign.center,
           style: GoogleFonts.outfit(fontSize: 20, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 6),
         Text(
-          tuning.selectedStyle?.name ?? 'AI custom tuning',
+          tuning.selectedStyle != null
+              ? l10n.maybeTranslate(tuning.selectedStyle!.name)
+              : l10n.t('aiCustomTuning'),
           style: GoogleFonts.outfit(
             color: TuneAITheme.primary,
             fontWeight: FontWeight.w600,
@@ -202,14 +207,17 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
         ),
         const Spacer(flex: 2),
         Text(
-          'This usually takes under a minute',
+          l10n.t('usuallyUnderAMinute'),
           style: GoogleFonts.outfit(color: TuneAITheme.textTertiary, fontSize: 13),
         ),
       ],
     );
   }
 
-  Widget _buildFailure(TuningProvider tuning) {
+  Widget _buildFailure(TuningProvider tuning, AppLocalizations l10n) {
+    final errorText = tuning.errorMessage != null
+        ? l10n.maybeTranslate(tuning.errorMessage!)
+        : l10n.t('errorDuringAiProcessing');
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -225,12 +233,12 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
         ),
         const SizedBox(height: 24),
         Text(
-          'Something went wrong',
+          l10n.t('somethingWentWrong'),
           style: GoogleFonts.outfit(fontSize: 22, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 12),
         Text(
-          tuning.errorMessage ?? 'An error occurred during AI processing.',
+          errorText,
           textAlign: TextAlign.center,
           style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 14, height: 1.45),
         ),
@@ -244,7 +252,7 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Credits for this attempt were refunded.',
+                    l10n.t('creditsRefundedForAttempt'),
                     style: GoogleFonts.outfit(
                       color: TuneAITheme.warning,
                       fontSize: 13,
@@ -258,7 +266,7 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
         ],
         const SizedBox(height: 32),
         PrimaryButton(
-          label: 'Back to studio',
+          label: l10n.t('backToStudio'),
           onPressed: () {
             context.read<TuningProvider>().resetTuningStudio();
             Navigator.of(context).pop();
@@ -270,7 +278,7 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
             context.read<TuningProvider>().resetTuningStudio();
             await _startGeneration();
           },
-          child: Text('Retry', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+          child: Text(l10n.retry, style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
         ),
       ],
     );
@@ -280,9 +288,9 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
 enum _StepState { pending, active, done }
 
 class _ProgressStep {
-  final String label;
+  final String labelKey;
   final IconData icon;
-  const _ProgressStep(this.label, this.icon);
+  const _ProgressStep(this.labelKey, this.icon);
 }
 
 class _StepRow extends StatelessWidget {
@@ -293,6 +301,7 @@ class _StepRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final Color iconColor;
     final Widget trailing;
     switch (state) {
@@ -325,7 +334,7 @@ class _StepRow extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: Text(
-            step.label,
+            l10n.t(step.labelKey),
             style: GoogleFonts.outfit(
               fontWeight: state == _StepState.active ? FontWeight.w700 : FontWeight.w500,
               color: state == _StepState.pending ? TuneAITheme.textSecondary : TuneAITheme.textPrimary,

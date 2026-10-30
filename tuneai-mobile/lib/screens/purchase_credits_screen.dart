@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
 import '../models/credit_package.dart';
 import '../providers/auth_provider.dart';
 import '../providers/credits_provider.dart';
@@ -45,6 +46,7 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
 
     if (mounted) {
       setState(() => _isProcessing = false);
+      final l10n = context.l10n;
 
       if (success) {
         context.read<AuthProvider>().updateCreditsLocally(credits.balance);
@@ -56,16 +58,19 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
               children: [
                 const Icon(Icons.check_circle_rounded, color: TuneAITheme.success),
                 const SizedBox(width: 8),
-                Text('Purchase complete', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+                Text(l10n.t('purchaseComplete'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
               ],
             ),
             content: Text(
-              'Successfully added ${_selectedPackage!.credits} credits. Your new balance is ${credits.balance} credits.',
+              l10n.t('purchaseSuccessBody', {
+                'credits': '${_selectedPackage!.credits}',
+                'balance': '${credits.balance}',
+              }),
               style: GoogleFonts.outfit(height: 1.4),
             ),
             actions: [
               PrimaryButton(
-                label: 'Continue tuning',
+                label: l10n.t('continueTuning'),
                 expanded: false,
                 onPressed: () {
                   Navigator.of(ctx).pop();
@@ -78,7 +83,7 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(credits.errorMessage ?? 'Payment failed.'),
+            content: Text(credits.errorMessage ?? l10n.t('paymentFailed')),
             backgroundColor: TuneAITheme.danger,
           ),
         );
@@ -88,37 +93,38 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final credits = context.watch<CreditsProvider>();
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Buy Credits', style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+        title: Text(l10n.t('buyCredits'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const GradientHeroBanner(
-              title: 'Fuel your garage',
-              subtitle: '1 credit = 1 full high-resolution AI tuning render',
+            GradientHeroBanner(
+              title: l10n.t('fuelYourGarage'),
+              subtitle: l10n.t('oneCreditOneRender'),
             ),
             const SizedBox(height: 20),
             Text(
-              'Simulated purchases work in Development/Test. Store billing verification is not live yet.',
+              l10n.t('simulatedPurchaseDevNote'),
               style: GoogleFonts.outfit(color: TuneAITheme.warning, fontSize: 12, height: 1.4),
             ),
             const SizedBox(height: 20),
             if (credits.packages.isEmpty)
-              const EmptyState(
+              EmptyState(
                 icon: Icons.wifi_off_rounded,
-                title: 'Packages unavailable',
-                subtitle: 'Check API connectivity in Settings and try again.',
+                title: l10n.t('packagesUnavailable'),
+                subtitle: l10n.t('packagesUnavailableSubtitle'),
               )
             else
-              ...credits.packages.map((pkg) => _packageCard(pkg)),
+              ...credits.packages.map((pkg) => _packageCard(l10n, pkg)),
             const SizedBox(height: 20),
-            const SectionTitle(title: 'Payment method'),
+            SectionTitle(title: l10n.t('paymentMethod')),
             const SizedBox(height: 10),
             SoftCard(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -129,11 +135,11 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
                     groupValue: _paymentProvider,
                     activeColor: TuneAITheme.primary,
                     title: Text(
-                      'App Store / Google Play',
+                      l10n.t('appStoreGooglePlay'),
                       style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14),
                     ),
                     subtitle: Text(
-                      'Native secure store checkout',
+                      l10n.t('nativeStoreCheckout'),
                       style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 11),
                     ),
                     onChanged: (v) => setState(() => _paymentProvider = v!),
@@ -144,11 +150,11 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
                     groupValue: _paymentProvider,
                     activeColor: TuneAITheme.primary,
                     title: Text(
-                      'Sandbox (Simulated)',
+                      l10n.t('sandboxSimulated'),
                       style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14),
                     ),
                     subtitle: Text(
-                      'Instant test credit grant for development',
+                      l10n.t('sandboxInstantTestCredits'),
                       style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 11),
                     ),
                     onChanged: (v) => setState(() => _paymentProvider = v!),
@@ -159,8 +165,11 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
             const SizedBox(height: 28),
             PrimaryButton(
               label: _selectedPackage == null
-                  ? 'Select a package'
-                  : 'Purchase ${_selectedPackage!.credits} credits • \$${_selectedPackage!.price.toStringAsFixed(2)}',
+                  ? l10n.t('selectPackage')
+                  : l10n.t('purchasePackagePrice', {
+                      'credits': '${_selectedPackage!.credits}',
+                      'price': _selectedPackage!.price.toStringAsFixed(2),
+                    }),
               icon: Icons.lock_rounded,
               loading: _isProcessing,
               onPressed: _selectedPackage == null || _isProcessing ? null : _handlePurchase,
@@ -171,7 +180,7 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
     );
   }
 
-  Widget _packageCard(CreditPackage pkg) {
+  Widget _packageCard(AppLocalizations l10n, CreditPackage pkg) {
     final isSelected = _selectedPackage?.id == pkg.id;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -205,7 +214,7 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
                   Row(
                     children: [
                       Text(
-                        '${pkg.credits} credits',
+                        l10n.t('creditsCount', {'count': '${pkg.credits}'}),
                         style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 16),
                       ),
                       if (pkg.isPopular) ...[
@@ -217,7 +226,7 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            'Most Popular',
+                            l10n.t('mostPopular'),
                             style: GoogleFonts.outfit(
                               color: Colors.white,
                               fontSize: 9,
@@ -230,7 +239,10 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
                   ),
                   if (pkg.name.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(pkg.name, style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12)),
+                    Text(
+                      l10n.maybeTranslate(pkg.name),
+                      style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12),
+                    ),
                   ],
                 ],
               ),
