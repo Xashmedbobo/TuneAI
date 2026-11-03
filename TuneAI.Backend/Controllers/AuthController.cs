@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TuneAI.Backend.DTOs;
 using TuneAI.Backend.Services.Interfaces;
 
@@ -8,6 +9,7 @@ namespace TuneAI.Backend.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[EnableRateLimiting("auth")]
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
@@ -82,6 +84,42 @@ public class AuthController : ControllerBase
         {
             var result = await _authService.RefreshTokenAsync(dto.RefreshToken, ct);
             return Ok(result);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [HttpPost("forgot-password")]
+    public async Task<ActionResult<ForgotPasswordResponseDto>> ForgotPassword(
+        [FromBody] ForgotPasswordRequestDto dto,
+        CancellationToken ct)
+    {
+        try
+        {
+            var result = await _authService.ForgotPasswordAsync(dto, ct);
+            return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequestDto dto,
+        CancellationToken ct)
+    {
+        try
+        {
+            await _authService.ResetPasswordAsync(dto, ct);
+            return Ok(new { message = "Password updated. You can sign in with your new password." });
         }
         catch (UnauthorizedAccessException ex)
         {

@@ -43,3 +43,17 @@ public record AdminSetupRequestDto(
     string DisplayName,
     string? SetupSecret = null
 );
+
+public record ForgotPasswordRequestDto(string Email);
+
+public record ForgotPasswordResponseDto(
+    string Message,
+    /// <summary>Only populated in Development when the account exists (no SMTP yet).</summary>
+    string? DevelopmentResetToken = null
+);
+
+public record ResetPasswordRequestDto(
+    string Email,
+    string Token,
+    string NewPassword
+);

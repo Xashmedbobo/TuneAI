@@ -19,6 +19,7 @@ public class AuthService : IAuthService
     private readonly TuneAIDbContext _dbContext;
     private readonly JwtOptions _jwtOptions;
     private readonly AdminSetupOptions _adminSetupOptions;
+    private readonly IEmailSender _emailSender;
     private readonly IHostEnvironment _environment;
     private readonly ILogger<AuthService> _logger;
 
@@ -26,12 +27,14 @@ public class AuthService : IAuthService
         TuneAIDbContext dbContext,
         IOptions<JwtOptions> jwtOptions,
         IOptions<AdminSetupOptions> adminSetupOptions,
+        IEmailSender emailSender,
         IHostEnvironment environment,
         ILogger<AuthService> logger)
     {
         _dbContext = dbContext;
         _jwtOptions = jwtOptions.Value;
         _adminSetupOptions = adminSetupOptions?.Value ?? new AdminSetupOptions();
+        _emailSender = emailSender;
         _environment = environment;
         _logger = logger;
     }
@@ -221,6 +224,54 @@ public class AuthService : IAuthService
             return false;
         }
 
+        // Explicit teardown avoids SQL Server NO ACTION FK failures:
+        // GenerationRequests.UserId, GeneratedImages.CarProjectId, CreditTransactions → Generation/Purchase.
+        var projectIds = await _dbContext.CarProjects
+            .Where(p => p.UserId == userId)
+            .Select(p => p.Id)
+            .ToListAsync(ct);
+
+        var generationIds = await _dbContext.GenerationRequests
+            .Where(g => g.UserId == userId || projectIds.Contains(g.CarProjectId))
+            .Select(g => g.Id)
+            .ToListAsync(ct);
+
+        var creditTransactions = await _dbContext.CreditTransactions
+            .Where(t => t.UserId == userId
+                        || (t.GenerationRequestId != null && generationIds.Contains(t.GenerationRequestId.Value)))
+            .ToListAsync(ct);
+        _dbContext.CreditTransactions.RemoveRange(creditTransactions);
+
+        var generatedImages = await _dbContext.GeneratedImages
+            .Where(i => generationIds.Contains(i.GenerationRequestId) || projectIds.Contains(i.CarProjectId))
+            .ToListAsync(ct);
+        _dbContext.GeneratedImages.RemoveRange(generatedImages);
+
+        var generationRequests = await _dbContext.GenerationRequests
+            .Where(g => generationIds.Contains(g.Id))
+            .ToListAsync(ct);
+        _dbContext.GenerationRequests.RemoveRange(generationRequests);
+
+        var projects = await _dbContext.CarProjects
+            .Where(p => projectIds.Contains(p.Id))
+            .ToListAsync(ct);
+        _dbContext.CarProjects.RemoveRange(projects);
+
+        var purchases = await _dbContext.Purchases
+            .Where(p => p.UserId == userId)
+            .ToListAsync(ct);
+        _dbContext.Purchases.RemoveRange(purchases);
+
+        var notifications = await _dbContext.Notifications
+            .Where(n => n.UserId == userId)
+            .ToListAsync(ct);
+        _dbContext.Notifications.RemoveRange(notifications);
+
+        var auditLogs = await _dbContext.AuditLogs
+            .Where(a => a.UserId == userId)
+            .ToListAsync(ct);
+        _dbContext.AuditLogs.RemoveRange(auditLogs);
+
         _dbContext.Users.Remove(user);
         await _dbContext.SaveChangesAsync(ct);
         _logger.LogInformation("User account deleted: {UserId}", userId);
@@ -362,6 +413,130 @@ public class AuthService : IAuthService
             ExpiresInSeconds: expiresInSeconds,
             User: MapToProfileDto(admin)
         );
+    }
+
+    public async Task<ForgotPasswordResponseDto> ForgotPasswordAsync(
+        ForgotPasswordRequestDto dto,
+        CancellationToken ct = default)
+    {
+        const string genericMessage =
+            "If an account exists for that email, password reset instructions have been issued.";
+
+        if (string.IsNullOrWhiteSpace(dto.Email))
+        {
+            throw new ArgumentException("Email is required.");
+        }
+
+        var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
+        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
+
+        if (user == null || !user.IsActive)
+        {
+            // Same response either way — avoid account enumeration.
+            return new ForgotPasswordResponseDto(genericMessage);
+        }
+
+        var rawToken = GeneratePasswordResetToken();
+        user.PasswordResetTokenHash = HashPasswordResetToken(rawToken);
+        user.PasswordResetTokenExpiryUtc = DateTime.UtcNow.AddHours(1);
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync(ct);
+
+        var emailBody =
+            $"A password reset was requested for your TuneAI account.\n\n" +
+            $"Reset token (valid 1 hour):\n{rawToken}\n\n" +
+            "Open the TuneAI app → Forgot password → enter this token with your new password.\n" +
+            "If you did not request this, you can ignore this message.";
+
+        try
+        {
+            await _emailSender.SendAsync(
+                user.Email,
+                "TuneAI password reset",
+                emailBody,
+                ct);
+        }
+        catch (Exception ex)
+        {
+            // Token is already stored; do not leak delivery failures to the client.
+            _logger.LogError(ex, "Failed to send password-reset email to {Email}", user.Email);
+        }
+
+        _logger.LogInformation(
+            "Password reset token issued for {Email} (expires {ExpiryUtc:o}).",
+            user.Email,
+            user.PasswordResetTokenExpiryUtc);
+
+        // Expose token only in Development for local QA / mobile reset UI when SMTP is stubbed.
+        var developmentToken = _environment.IsDevelopment() ? rawToken : null;
+        return new ForgotPasswordResponseDto(genericMessage, developmentToken);
+    }
+
+    public async Task ResetPasswordAsync(ResetPasswordRequestDto dto, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.Token))
+        {
+            throw new ArgumentException("Email and reset token are required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(dto.NewPassword) || dto.NewPassword.Length < 6)
+        {
+            throw new ArgumentException("New password must be at least 6 characters.");
+        }
+
+        var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
+        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
+        if (user == null ||
+            string.IsNullOrWhiteSpace(user.PasswordResetTokenHash) ||
+            user.PasswordResetTokenExpiryUtc is null ||
+            user.PasswordResetTokenExpiryUtc < DateTime.UtcNow)
+        {
+            throw new UnauthorizedAccessException("Invalid or expired password reset token.");
+        }
+
+        var incomingHash = HashPasswordResetToken(dto.Token.Trim());
+        if (!CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(incomingHash),
+                Encoding.UTF8.GetBytes(user.PasswordResetTokenHash)))
+        {
+            throw new UnauthorizedAccessException("Invalid or expired password reset token.");
+        }
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+        user.PasswordResetTokenHash = null;
+        user.PasswordResetTokenExpiryUtc = null;
+        user.RefreshToken = null;
+        user.RefreshTokenExpiryUtc = null;
+        user.UpdatedAtUtc = DateTime.UtcNow;
+
+        _dbContext.AuditLogs.Add(new AuditLog
+        {
+            UserId = user.Id,
+            Action = "PasswordReset",
+            EntityName = "Users",
+            EntityId = user.Id.ToString(),
+            DetailsJson = "Password reset via one-time token.",
+            CreatedAtUtc = DateTime.UtcNow
+        });
+
+        await _dbContext.SaveChangesAsync(ct);
+        _logger.LogInformation("Password reset completed for {Email}", user.Email);
+    }
+
+    private static string GeneratePasswordResetToken()
+    {
+        var bytes = new byte[32];
+        RandomNumberGenerator.Fill(bytes);
+        return Convert.ToBase64String(bytes)
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+    }
+
+    private static string HashPasswordResetToken(string rawToken)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));
+        return Convert.ToHexString(hash);
     }
 
     private static UserProfileDto MapToProfileDto(User user) => new(

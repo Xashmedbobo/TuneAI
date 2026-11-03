@@ -12,4 +12,8 @@ public interface IAuthService
     Task<bool> DeleteAccountAsync(Guid userId, CancellationToken ct = default);
     Task<bool> RevokeRefreshTokenAsync(Guid userId, CancellationToken ct = default);
     Task<AuthResponseDto> SetupInitialAdminAsync(AdminSetupRequestDto dto, CancellationToken ct = default);
+
+    Task<ForgotPasswordResponseDto> ForgotPasswordAsync(ForgotPasswordRequestDto dto, CancellationToken ct = default);
+
+    Task ResetPasswordAsync(ResetPasswordRequestDto dto, CancellationToken ct = default);
 }

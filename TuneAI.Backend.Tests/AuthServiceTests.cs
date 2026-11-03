@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TuneAI.Backend.Configuration;
 using TuneAI.Backend.Data;
+using TuneAI.Backend.Data.Entities;
 using TuneAI.Backend.DTOs;
 using TuneAI.Backend.Services.Implementations;
 
@@ -48,7 +49,9 @@ public class AuthServiceTests
             EnvironmentName = environmentName ?? Environments.Development
         };
 
-        return new AuthService(dbContext, jwtOptions, adminSetup, env, NullLogger<AuthService>.Instance);
+        var emailOpts = Options.Create(new EmailOptions { Enabled = false });
+        var emailSender = new EmailSender(emailOpts, NullLogger<EmailSender>.Instance);
+        return new AuthService(dbContext, jwtOptions, adminSetup, emailSender, env, NullLogger<AuthService>.Instance);
     }
 
     [Fact]
@@ -222,5 +225,127 @@ public class AuthServiceTests
         // Assert: Subsequent refresh fails
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             service.RefreshTokenAsync(reg.RefreshToken));
+    }
+
+    [Fact]
+    public async Task DeleteAccount_WithProjectsGenerationsAndLedger_RemovesAllUserData()
+    {
+        using var db = CreateDbContext();
+        var service = CreateAuthService(db);
+        var reg = await service.RegisterAsync(new RegisterRequestDto("delete-me@tuneai.app", "Password123!", "DeleteMe"));
+        var user = await db.Users.FirstAsync(u => u.Email == "delete-me@tuneai.app");
+
+        var project = new CarProject
+        {
+            UserId = user.Id,
+            Title = "Civic",
+            Make = "Honda",
+            Model = "Civic",
+            Year = 2020
+        };
+        db.CarProjects.Add(project);
+
+        var generation = new GenerationRequest
+        {
+            UserId = user.Id,
+            CarProjectId = project.Id,
+            Prompt = "widebody",
+            Style = "sport",
+            Status = "Completed",
+            CreditsCost = 1
+        };
+        db.GenerationRequests.Add(generation);
+
+        db.GeneratedImages.Add(new GeneratedImage
+        {
+            GenerationRequestId = generation.Id,
+            CarProjectId = project.Id,
+            ImageData = new byte[] { 1, 2, 3, 4 },
+            ContentType = "image/png",
+            SizeBytes = 4,
+            Width = 64,
+            Height = 64
+        });
+
+        db.CreditTransactions.Add(new CreditTransaction
+        {
+            UserId = user.Id,
+            Amount = -1,
+            TransactionType = "GenerationUsage",
+            GenerationRequestId = generation.Id,
+            Description = "generation"
+        });
+
+        db.Purchases.Add(new Purchase
+        {
+            UserId = user.Id,
+            PackageId = "pack_starter",
+            CreditsAdded = 10,
+            PricePaid = 4.99m,
+            Currency = "USD",
+            PaymentProvider = "Simulated",
+            Status = "Completed",
+            IdempotencyKey = $"IDEM-delete-test-{user.Id}"
+        });
+
+        db.Notifications.Add(new Notification
+        {
+            UserId = user.Id,
+            Title = "Ready",
+            Message = "Done",
+            Type = "GenerationCompleted"
+        });
+
+        await db.SaveChangesAsync();
+
+        var deleted = await service.DeleteAccountAsync(user.Id);
+
+        Assert.True(deleted);
+        Assert.False(await db.Users.AnyAsync(u => u.Id == user.Id));
+        Assert.False(await db.CarProjects.AnyAsync(p => p.UserId == user.Id));
+        Assert.False(await db.GenerationRequests.AnyAsync(g => g.UserId == user.Id));
+        Assert.False(await db.GeneratedImages.AnyAsync(i => i.CarProjectId == project.Id));
+        Assert.False(await db.CreditTransactions.AnyAsync(t => t.UserId == user.Id));
+        Assert.False(await db.Purchases.AnyAsync(p => p.UserId == user.Id));
+        Assert.False(await db.Notifications.AnyAsync(n => n.UserId == user.Id));
+        Assert.NotNull(reg.AccessToken);
+    }
+
+    [Fact]
+    public async Task ForgotPassword_ThenReset_AllowsLoginWithNewPassword()
+    {
+        using var db = CreateDbContext();
+        var service = CreateAuthService(db);
+
+        await service.RegisterAsync(new RegisterRequestDto("resetme@tuneai.app", "OldPass123!", "ResetMe"));
+
+        var forgot = await service.ForgotPasswordAsync(new ForgotPasswordRequestDto("resetme@tuneai.app"));
+        Assert.False(string.IsNullOrWhiteSpace(forgot.DevelopmentResetToken));
+
+        await service.ResetPasswordAsync(new ResetPasswordRequestDto(
+            "resetme@tuneai.app",
+            forgot.DevelopmentResetToken!,
+            "NewPass456!"));
+
+        var afterReset = await db.Users.SingleAsync(u => u.Email == "resetme@tuneai.app");
+        Assert.Null(afterReset.PasswordResetTokenHash);
+        Assert.Null(afterReset.RefreshToken);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.LoginAsync(new LoginRequestDto("resetme@tuneai.app", "OldPass123!")));
+
+        var login = await service.LoginAsync(new LoginRequestDto("resetme@tuneai.app", "NewPass456!"));
+        Assert.Equal("resetme@tuneai.app", login.User.Email);
+    }
+
+    [Fact]
+    public async Task ForgotPassword_UnknownEmail_ReturnsGenericMessage_WithoutToken()
+    {
+        using var db = CreateDbContext();
+        var service = CreateAuthService(db);
+
+        var forgot = await service.ForgotPasswordAsync(new ForgotPasswordRequestDto("nobody@tuneai.app"));
+        Assert.Contains("If an account exists", forgot.Message);
+        Assert.Null(forgot.DevelopmentResetToken);
     }
 }

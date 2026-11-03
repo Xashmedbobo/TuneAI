@@ -11,6 +11,9 @@ public class User
     public bool IsActive { get; set; } = true;
     public string? RefreshToken { get; set; }
     public DateTime? RefreshTokenExpiryUtc { get; set; }
+    /// <summary>SHA-256 hex of the one-time password-reset token (raw token never stored).</summary>
+    public string? PasswordResetTokenHash { get; set; }
+    public DateTime? PasswordResetTokenExpiryUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 
