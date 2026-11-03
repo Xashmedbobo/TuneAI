@@ -6,10 +6,10 @@ public class JwtOptions
 
     /// <summary>
     /// Secret symmetric key for HMAC SHA256 signing (minimum 32 characters/256 bits).
-    /// In production, supply via User Secrets, Key Vault, or Environment Variables.
+    /// Supply via User Secrets, environment variable Jwt__Secret, or Key Vault.
     /// NEVER commit production secrets to Git.
     /// </summary>
-    public string Secret { get; set; } = "TuneAI_Development_JWT_Secret_Key_Minimum_32_Characters_Long_For_Security_2026!";
+    public string Secret { get; set; } = string.Empty;
 
     public string Issuer { get; set; } = "TuneAI";
 

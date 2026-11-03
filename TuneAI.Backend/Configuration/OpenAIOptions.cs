@@ -14,7 +14,11 @@ public class OpenAIOptions
     public static readonly HashSet<string> DocumentedEditModels = new(StringComparer.OrdinalIgnoreCase)
     {
         "gpt-image-2.5-sunburst",
+        "gpt-image-2.5-sunburst-2026-09-08",
         "gpt-image-2.5-flare",
+        "gpt-image-2.5-flare-2026-09-08",
+        "gpt-image-2",
+        "gpt-image-2-2026-04-21",
         "gpt-image-1.5",
         "dall-e-2"
     };
@@ -34,7 +38,10 @@ public class OpenAIOptions
 
     public string DefaultSize { get; set; } = "1024x1024";
 
-    public string DefaultQuality { get; set; } = "standard";
+    /// <summary>
+    /// Default image quality. GPT image models use low|medium|high|auto; DALL·E uses standard|hd.
+    /// </summary>
+    public string DefaultQuality { get; set; } = "auto";
 
     public int TimeoutSeconds { get; set; } = 120;
 
@@ -52,6 +59,51 @@ public class OpenAIOptions
         if (string.IsNullOrWhiteSpace(model)) return false;
         var trimmed = model.Trim();
         return DocumentedEditModels.Contains(trimmed);
+    }
+
+    /// <summary>
+    /// GPT image family always returns base64 and rejects the legacy <c>response_format</c> parameter.
+    /// </summary>
+    public static bool IsGptImageModel(string? model)
+    {
+        if (string.IsNullOrWhiteSpace(model)) return false;
+        return model.Trim().StartsWith("gpt-image", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// <c>response_format</c> is only accepted by DALL·E models. GPT image models always return b64_json.
+    /// </summary>
+    public static bool SupportsResponseFormat(string? model) =>
+        !string.IsNullOrWhiteSpace(model)
+        && model.Trim().StartsWith("dall-e", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Maps quality to values accepted by the target model family.
+    /// </summary>
+    public static string ResolveQuality(string model, string? requestedQuality, string defaultQuality)
+    {
+        var quality = string.IsNullOrWhiteSpace(requestedQuality) ? defaultQuality : requestedQuality.Trim();
+        if (IsGptImageModel(model))
+        {
+            // Legacy DALL·E values are invalid for GPT image models.
+            if (quality.Equals("standard", StringComparison.OrdinalIgnoreCase)
+                || quality.Equals("hd", StringComparison.OrdinalIgnoreCase))
+            {
+                return "auto";
+            }
+
+            return quality;
+        }
+
+        if (quality.Equals("auto", StringComparison.OrdinalIgnoreCase)
+            || quality.Equals("low", StringComparison.OrdinalIgnoreCase)
+            || quality.Equals("medium", StringComparison.OrdinalIgnoreCase)
+            || quality.Equals("high", StringComparison.OrdinalIgnoreCase))
+        {
+            return "standard";
+        }
+
+        return quality;
     }
 
     /// <summary>
