@@ -9,6 +9,8 @@ import 'providers/auth_provider.dart';
 import 'providers/credits_provider.dart';
 import 'providers/garage_provider.dart';
 import 'providers/notifications_provider.dart';
+import 'providers/network_status_provider.dart';
+import 'providers/theme_provider.dart';
 import 'providers/tuning_provider.dart';
 import 'screens/splash_screen.dart';
 import 'services/api_service.dart';
@@ -29,18 +31,22 @@ class TuneAIApp extends StatelessWidget {
       providers: [
         Provider<ApiService>.value(value: apiService),
         ChangeNotifierProvider(create: (_) => LocaleProvider()..load()),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()..load()),
+        ChangeNotifierProvider(create: (_) => NetworkStatusProvider(apiService)),
         ChangeNotifierProvider(create: (_) => AuthProvider(apiService)),
         ChangeNotifierProvider(create: (_) => GarageProvider(apiService)),
         ChangeNotifierProvider(create: (_) => TuningProvider(apiService)),
         ChangeNotifierProvider(create: (_) => CreditsProvider(apiService)),
         ChangeNotifierProvider(create: (_) => NotificationsProvider(apiService)),
       ],
-      child: Consumer<LocaleProvider>(
-        builder: (context, localeProvider, _) {
+      child: Consumer2<LocaleProvider, ThemeProvider>(
+        builder: (context, localeProvider, themeProvider, _) {
           return MaterialApp(
             title: TuneAIConstants.appName,
             debugShowCheckedModeBanner: false,
             theme: TuneAITheme.lightTheme,
+            darkTheme: TuneAITheme.darkTheme,
+            themeMode: themeProvider.mode,
             locale: localeProvider.locale,
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: const [
@@ -49,6 +55,10 @@ class TuneAIApp extends StatelessWidget {
               GlobalWidgetsLocalizations.delegate,
               GlobalCupertinoLocalizations.delegate,
             ],
+            builder: (context, child) {
+              TuneAITheme.applyBrightness(Theme.of(context).brightness);
+              return child ?? const SizedBox.shrink();
+            },
             home: const SplashScreen(),
           );
         },

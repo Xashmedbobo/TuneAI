@@ -9,6 +9,8 @@ const Map<String, String> stringsUz = {
   'save': 'Saqlash',
   'delete': "O'chirish",
   'retry': 'Qayta urinish',
+  'offlineBanner': 'Offline — baʼzi amallar ulanish talab qiladi.',
+  'couldNotLoadHistory': 'Tarixni yuklab bo‘lmadi',
   'edit': 'Tahrirlash',
   'share': 'Ulashish',
   'download': 'Yuklab olish',
@@ -18,6 +20,13 @@ const Map<String, String> stringsUz = {
   'continue': 'Davom etish',
   'skip': "O'tkazib yuborish",
   'comingSoon': 'Tez orada',
+  'soonBadge': 'Tez',
+  'socialLoginHint': 'Ijtimoiy kirish hali yo‘q — emaildan foydalaning.',
+  'socialLoginComingSoon': '{provider} orqali kirish tez orada. Hozircha email ishlating.',
+  'appearance': 'Ko‘rinish',
+  'themeSystem': 'Tizim',
+  'themeLight': 'Yorug‘',
+  'themeDark': 'Qorong‘u',
   'unknown': "Noma'lum",
   'notAvailable': "Mavjud emas",
   'custom': 'Maxsus',
@@ -74,11 +83,11 @@ const Map<String, String> stringsUz = {
   'tuningPartColoredBrakeCalipers': 'Rangli tormoz kaliperlari',
 
   // Nav
-  'bottomNavHome': 'Bosh sahifa',
+  'bottomNavHome': 'Bosh',
   'bottomNavGarage': 'Garaj',
   'bottomNavHistory': 'Tarix',
   'bottomNavProfile': 'Profil',
-  'creditsPill': '{count} kredit',
+  'creditsPill': '{count} kr',
 
   // Auth
   'welcomeToTuneAI': 'TuneAI ga xush kelibsiz',
@@ -86,7 +95,7 @@ const Map<String, String> stringsUz = {
       'Garajingizga kiring yoki yangi hisob yarating',
   'login': 'Kirish',
   'register': "Ro'yxatdan o'tish",
-  'emailOrPhone': 'Email yoki telefon',
+  'emailOrPhone': 'Email',
   'password': 'Parol',
   'displayName': "Ko'rsatiladigan ism",
   'passwordMinSixLabel': "Parol (kamida 6 belgi)",
@@ -96,8 +105,21 @@ const Map<String, String> stringsUz = {
   'telegram': 'Telegram',
   'debugSeedCredentials':
       'Faqat debug: mahalliy seed maʼlumotlari oldindan toʻldirilgan.',
-  'pleaseEnterEmailAndPassword':
-      'Email yoki telefon va parolingizni kiriting.',
+  'pleaseEnterEmailAndPassword': 'Email va parolingizni kiriting.',
+  'forgotPassword': 'Parolni unutdingizmi?',
+  'forgotPasswordTitle': 'Parolni tiklash',
+  'forgotPasswordSubtitle': 'Hisob emailingiz uchun tiklash kodi beriladi.',
+  'sendResetLink': 'Tiklash kodini yuborish',
+  'resetPasswordTitle': 'Yangi parol tanlang',
+  'resetToken': 'Tiklash kodi',
+  'confirmNewPassword': 'Yangi parolni tasdiqlang',
+  'resetPassword': 'Parolni yangilash',
+  'backToLogin': 'Kirishga qaytish',
+  'forgotPasswordSent': 'Agar email ro‘yxatdan o‘tgan bo‘lsa, tiklash kodi berildi.',
+  'devResetTokenHint': 'Dev token (tiklashga joylashtiring): {token}',
+  'passwordsDoNotMatch': 'Parollar mos kelmaydi.',
+  'passwordResetSuccess': 'Parol yangilandi. Yangi parol bilan kiring.',
+  'pleaseEnterEmail': 'Emailingizni kiriting.',
   'loginFailed': 'Kirish amalga oshmadi.',
   'pleaseCompleteRegistrationFields':
       "Ro'yxatdan o'tishning barcha maydonlarini to'ldiring.",
@@ -127,7 +149,7 @@ const Map<String, String> stringsUz = {
   'hintModel': 'masalan, GR Supra',
   'year': 'Yil',
   'hintYear': 'masalan, 2024',
-  'addAndUploadPhoto': "Qo'shish va rasm yuklash",
+  'addAndUploadPhoto': "Qo'shish",
   'defaultGreetingName': 'Tuner',
   'hiGreeting': 'Salom, {name}',
   'transformYourCarWithAi': 'Avtomobilingizni AI bilan o‘zgartiring',
@@ -181,7 +203,7 @@ const Map<String, String> stringsUz = {
   'uploadVehiclePhoto': 'Avtomobil rasmini yuklash',
   'designsTab': 'Dizaynlar ({count})',
   'detailsTab': 'Tafsilotlar',
-  'openStudioTitle': 'Studiyani ochish',
+  'openStudioTitle': 'Studiya',
   'noDesignsYet': "Hali dizaynlar yo'q",
   'noDesignsSubtitle':
       'Ushbu avtomobil uchun birinchi AI konseptini yaratish uchun tuning studiyasini oching.',
@@ -210,8 +232,8 @@ const Map<String, String> stringsUz = {
   'promptSection': 'Prompt',
   'promptPlaceholder':
       "Ixtiyoriy tafsilotlar qo'shing — stance, tugatish, yoritish…",
-  'generateOneCredit': 'Yaratish (1 kredit)',
-  'getCreditsToGenerate': 'Yaratish uchun kredit oling',
+  'generateOneCredit': 'Yaratish · 1 kr',
+  'getCreditsToGenerate': 'Kredit oling',
   'addYourCarPhoto': "Avtomobil rasmingizni qo'shing",
   'addCarPhotoSubtitle':
       'AI tuning uchun aniq yon yoki 3/4 burchak eng yaxshi ishlaydi.',
@@ -229,6 +251,7 @@ const Map<String, String> stringsUz = {
   'preview': "Ko'rib chiqish",
   'currentPhotoSavedOnServer': 'Joriy rasm serverda saqlangan',
   'examplePhotos': 'Namuna rasmlar',
+  'examplePhotosHint': 'Kamerasiz AI tuning sinash uchun namuna mashina rasmini bosing.',
   'samplePhoto': 'Namuna {index}',
   'uploading': 'Yuklanmoqda…',
 
@@ -241,7 +264,7 @@ const Map<String, String> stringsUz = {
   'tuningOptions': 'Tuning parametrlari',
   'tuningOptionsIntro':
       "Avtomobilingiz nisbatlarini saqlagan holda AI e'tiborini qaratadigan o'zgartirishlarni tanlang.",
-  'confirmSelected': 'Tasdiqlash ({count} tanlandi)',
+  'confirmSelected': 'Tasdiqlash ({count})',
 
   // Prompt
   'customPrompt': 'Maxsus prompt',
@@ -290,8 +313,8 @@ const Map<String, String> stringsUz = {
   'fallbackAiConceptRender': 'AI konsept renderi',
   'favorite': 'Sevimli',
   'generateAgain': 'Qayta yaratish',
-  'editOptions': 'Parametrlarni tahrirlash',
-  'beforeAfter': 'Oldin / keyin',
+  'editOptions': 'Parametrlar',
+  'beforeAfter': 'Oldin/keyin',
   'saveAndShare': 'Saqlash va ulashish',
   'resultSubtitle': '{displayName} · AI konsept',
 
@@ -376,9 +399,9 @@ const Map<String, String> stringsUz = {
   'deletePermanently': "Butunlay o'chirish",
   'profile': 'Profil',
   'adminBadge': 'ADMIN',
-  'statCars': 'Avtomobillar',
-  'statDesigns': 'Dizaynlar',
-  'statCredits': 'Kreditlar',
+  'statCars': 'Avto',
+  'statDesigns': 'Dizayn',
+  'statCredits': 'Kredit',
   'accountSettings': 'Hisob sozlamalari',
   'accountSettingsSubtitle': 'Afzalliklar va API konfiguratsiyasi',
   'help': 'Yordam',
@@ -389,6 +412,7 @@ const Map<String, String> stringsUz = {
   'buyCreditsSubtitle': 'Tuning renderlarini to‘ldirish',
   'logout': 'Chiqish',
   'deleteAccount': "Hisobni o'chirish",
+  'deleteAccountFailed': "Hisobni o'chirib bo'lmadi. Qayta urinib ko'ring.",
 
   // Settings
   'savedCustomApiUrl': 'Maxsus API URL saqlandi: {url}',
@@ -397,15 +421,19 @@ const Map<String, String> stringsUz = {
   'settings': 'Sozlamalar',
   'apiAndNetwork': 'API va tarmoq',
   'apiEndpointHelp':
-      'Backend ASP.NET Core endpoint. Android emulator uchun 10.0.2.2 yoki jismoniy test uchun LAN IP dan foydalaning.',
+      'Backend ASP.NET Core endpoint. USB uchun 127.0.0.1 + adb reverse; emulator uchun 10.0.2.2; Wi‑Fi uchun kompyuter LAN IP.',
   'apiBaseUrl': 'API asosiy URL',
   'presetWindowsIosSim': 'Windows / iOS sim',
+  'presetUsbAndroid': 'USB Android (adb reverse)',
   'presetAndroidEmulator': 'Android emulator',
   'presetPhysicalDeviceLan': 'Jismoniy qurilma (LAN)',
   'usbAndroidAdbHint':
-      'USB Android: `adb reverse tcp:5000 tcp:5000` ni ishga tushiring, keyin http://localhost:5000/api dan foydalaning',
+      'USB Android: `adb reverse tcp:5000 tcp:5000` ni ishga tushiring, keyin http://127.0.0.1:5000/api dan foydalaning',
+  'serverConnection': 'Server ulanishi',
+  'apiUrlSaved': 'API URL saqlandi',
   'testConnection': 'Ulanishni tekshirish',
-  'statusConnectedHealthy': 'Ulangan va sog‘lom (200 OK)',
+  'statusConnectedHealthy': 'Sog‘lom · {detail}',
+  'statusDegraded': 'Zaiflashgan · {detail}',
   'statusOnlineStylesEmpty': "Onlayn (Uslublar bo'sh)",
   'statusUnreachable': 'Yetib bo‘lmaydi ({error})',
   'statusLabel': 'Holat: {status}',
@@ -417,7 +445,9 @@ const Map<String, String> stringsUz = {
   'appVersionDetail': '{appName} v1.0.0 • Flutter + ASP.NET Core 8',
   'checkForUpdates': 'Yangilanishlarni tekshirish',
   'checkForUpdatesSubtitle':
-      'Eng so‘nggi buildga egasizligingizni tekshiring',
+      'Mahalliy build maʼlumoti (store yangilanishi hali bog‘lanmagan)',
+  'updatesNotConfigured':
+      '{appName} v1.0.0 — ilova ichidagi store yangilanishi hali sozlanmagan.',
   'languageSubtitle': 'Ilova tilini tanlang',
 
   // Credits
@@ -438,12 +468,15 @@ const Map<String, String> stringsUz = {
   'appStoreGooglePlay': 'App Store / Google Play',
   'nativeStoreCheckout': "Mahalliy xavfsiz do'kon checkout",
   'sandboxSimulated': 'Sandbox (Simulyatsiya)',
+  'storeBillingComingSoon': 'Do‘kon billing hali ishga tushmagan.',
+  'storeBillingNotLive':
+      'App Store / Google Play xaridlar hali mavjud emas. Test kreditlar uchun Sandboxdan foydalaning.',
   'sandboxInstantTestCredits':
       'Dasturlash uchun tezkor test kredit berish',
   'selectPackage': 'Paketni tanlang',
-  'purchasePackagePrice': '{credits} kredit sotib olish • \${price}',
+  'purchasePackagePrice': '{credits} kr · \${price}',
   'creditsCount': '{count} kredit',
-  'mostPopular': 'Eng mashhur',
+  'mostPopular': 'Top',
   'creditPackageStarterName': 'Boshlang‘ich paket',
   'creditPackageTunerProName': 'Tuner Pro',
   'creditPackageGarageMasterName': 'Garaj ustasi',
