@@ -16,6 +16,7 @@ appsettings.*.local.json
 appsettings.Production.json
 # Prefer User Secrets / env vars for Jwt:Secret, OpenAI:ApiKey, AdminSetup:SetupSecret.
 # Do not commit real production credentials into appsettings.json.
+tools/smoke-output/
 
 # --- .NET & Visual Studio ---
 bin/
@@ -59,6 +60,8 @@ tuneai-mobile/.metadata
 **/android/app/build/
 *.keystore
 *.jks
+**/android/key.properties
+**/android/upload-keystore.jks
 
 # iOS-specific within Flutter
 **/ios/Flutter/App.framework
