@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TuneAI.Backend.DTOs;
 using TuneAI.Backend.Services.Interfaces;
 
@@ -52,6 +53,7 @@ public class CreditsController : ControllerBase
     }
 
     [HttpPost("purchase")]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<PurchaseResultDto>> PurchaseCredits(
         [FromBody] PurchaseCreditsRequestDto dto,
         CancellationToken ct)
