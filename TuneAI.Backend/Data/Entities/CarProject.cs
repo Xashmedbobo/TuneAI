@@ -9,6 +9,8 @@ public class CarProject
     public string Model { get; set; } = string.Empty;
     public int? Year { get; set; }
     public byte[]? OriginalImageData { get; set; }
+    /// <summary>External blob key when MediaStorage Provider is FileSystem (or future S3).</summary>
+    public string? OriginalImageBlobKey { get; set; }
     public string? OriginalImageContentType { get; set; }
     public long? OriginalImageSizeBytes { get; set; }
     public string? Notes { get; set; }

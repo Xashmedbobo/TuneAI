@@ -22,7 +22,7 @@ public class ProjectServiceTests
     {
         // Arrange
         using var db = CreateDbContext();
-        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
 
         var userA = Guid.NewGuid();
         var userB = Guid.NewGuid();
@@ -48,7 +48,7 @@ public class ProjectServiceTests
     {
         // Arrange
         using var db = CreateDbContext();
-        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
 
         var ownerId = Guid.NewGuid();
         var strangerId = Guid.NewGuid();
@@ -65,7 +65,7 @@ public class ProjectServiceTests
     {
         // Arrange
         using var db = CreateDbContext();
-        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
 
         var userId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
@@ -83,7 +83,7 @@ public class ProjectServiceTests
     {
         // Arrange
         using var db = CreateDbContext();
-        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
 
         var userId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
@@ -98,7 +98,7 @@ public class ProjectServiceTests
     public async Task SaveOriginalImage_WithSpoofedMimeButInvalidMagicBytes_ThrowsArgumentException()
     {
         using var db = CreateDbContext();
-        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
 
         var userId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
@@ -112,7 +112,7 @@ public class ProjectServiceTests
     public async Task SaveOriginalImage_WithValidPngMagicBytes_StoresSniffedContentType()
     {
         using var db = CreateDbContext();
-        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
 
         var userId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
@@ -126,11 +126,28 @@ public class ProjectServiceTests
     }
 
     [Fact]
+    public async Task SaveOriginalImage_WithOctetStreamContentType_AcceptsWhenMagicBytesValid()
+    {
+        using var db = CreateDbContext();
+        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
+
+        var userId = Guid.NewGuid();
+        var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
+        var pngBytes = MinimalPngBytes();
+
+        await service.SaveOriginalImageAsync(project.Id, userId, pngBytes, "application/octet-stream");
+
+        var (bytes, contentType) = await service.GetOriginalImageAsync(project.Id, userId);
+        Assert.Equal(pngBytes, bytes);
+        Assert.Equal("image/png", contentType);
+    }
+
+    [Fact]
     public async Task GetOriginalImage_WhenUserDoesNotOwnProject_ThrowsKeyNotFoundException()
     {
         // Arrange
         using var db = CreateDbContext();
-        var service = new ProjectService(db, NullLogger<ProjectService>.Instance);
+        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
 
         var ownerId = Guid.NewGuid();
         var strangerId = Guid.NewGuid();
@@ -140,6 +157,47 @@ public class ProjectServiceTests
         // Act & Assert (stranger should not be able to retrieve owner's vehicle image bytes)
         await Assert.ThrowsAsync<KeyNotFoundException>(() =>
             service.GetOriginalImageAsync(project.Id, strangerId));
+    }
+
+    [Fact]
+    public async Task SaveAndGetOriginalImage_WithFileSystemStore_UsesBlobKey()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "tuneai-project-media", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var db = CreateDbContext();
+            var env = new TestHostEnvironment { ContentRootPath = root, EnvironmentName = "Development" };
+            var opts = Microsoft.Extensions.Options.Options.Create(new Configuration.MediaStorageOptions
+            {
+                Provider = "FileSystem",
+                RootPath = "media"
+            });
+            var store = new FileSystemMediaBlobStore(env, opts, NullLogger<FileSystemMediaBlobStore>.Instance);
+            var service = new ProjectService(db, store, NullLogger<ProjectService>.Instance);
+
+            var userId = Guid.NewGuid();
+            var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("FS Car", "Mazda", "MX-5", 2019, null));
+            var png = MinimalPngBytes();
+            await service.SaveOriginalImageAsync(project.Id, userId, png, "image/png");
+
+            var entity = await db.CarProjects.FindAsync(project.Id);
+            Assert.NotNull(entity);
+            Assert.Null(entity!.OriginalImageData);
+            Assert.False(string.IsNullOrWhiteSpace(entity.OriginalImageBlobKey));
+
+            var (bytes, contentType) = await service.GetOriginalImageAsync(project.Id, userId);
+            Assert.Equal(png, bytes);
+            Assert.Equal("image/png", contentType);
+            Assert.True((await service.GetProjectByIdAsync(project.Id, userId))!.HasOriginalImage);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
     }
 
     private static byte[] MinimalPngBytes() =>

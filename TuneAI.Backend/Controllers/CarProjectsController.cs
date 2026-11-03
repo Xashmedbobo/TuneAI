@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TuneAI.Backend.DTOs;
+using TuneAI.Backend.Services;
 using TuneAI.Backend.Services.Interfaces;
 
 namespace TuneAI.Backend.Controllers;
@@ -59,6 +60,36 @@ public class CarProjectsController : ControllerBase
 
             Response.Headers.Append("Cache-Control", "private, max-age=86400"); // Cache image 24 hours
             return File(bytes, contentType);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>List/grid thumbnail (max edge clamped 64–512, default 256).</summary>
+    [HttpGet("{id:guid}/image/thumb")]
+    [Authorize]
+    public async Task<IActionResult> GetProjectImageThumb(
+        Guid id,
+        [FromQuery] int? size,
+        CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        try
+        {
+            var (bytes, contentType) = await _projectService.GetOriginalImageAsync(id, userId, ct);
+            if (bytes == null) return NotFound(new { message = "Image not found." });
+
+            var maxEdge = ImageThumbnailer.ClampMaxEdge(size);
+            var thumb = ImageThumbnailer.TryCreate(bytes, maxEdge);
+            Response.Headers.Append("Cache-Control", "private, max-age=86400");
+            if (thumb == null)
+            {
+                return File(bytes, contentType);
+            }
+
+            return File(thumb.Value.Bytes, thumb.Value.ContentType);
         }
         catch (KeyNotFoundException ex)
         {

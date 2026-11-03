@@ -9,11 +9,16 @@ namespace TuneAI.Backend.Services.Implementations;
 public class ProjectService : IProjectService
 {
     private readonly TuneAIDbContext _dbContext;
+    private readonly IMediaBlobStore _mediaBlobStore;
     private readonly ILogger<ProjectService> _logger;
 
-    public ProjectService(TuneAIDbContext dbContext, ILogger<ProjectService> logger)
+    public ProjectService(
+        TuneAIDbContext dbContext,
+        IMediaBlobStore mediaBlobStore,
+        ILogger<ProjectService> logger)
     {
         _dbContext = dbContext;
+        _mediaBlobStore = mediaBlobStore;
         _logger = logger;
     }
 
@@ -49,7 +54,7 @@ public class ProjectService : IProjectService
                 p.Make,
                 p.Model,
                 p.Year,
-                p.OriginalImageData != null,
+                p.OriginalImageData != null || p.OriginalImageBlobKey != null,
                 p.OriginalImageContentType,
                 p.OriginalImageSizeBytes,
                 p.Notes,
@@ -82,7 +87,7 @@ public class ProjectService : IProjectService
                 p.Make,
                 p.Model,
                 p.Year,
-                p.OriginalImageData != null,
+                p.OriginalImageData != null || p.OriginalImageBlobKey != null,
                 p.OriginalImageContentType,
                 p.OriginalImageSizeBytes,
                 p.Notes,
@@ -171,7 +176,7 @@ public class ProjectService : IProjectService
             project.Make,
             project.Model,
             project.Year,
-            project.OriginalImageData != null,
+            project.OriginalImageData != null || !string.IsNullOrWhiteSpace(project.OriginalImageBlobKey),
             project.OriginalImageContentType,
             project.OriginalImageSizeBytes,
             project.Notes,
@@ -184,11 +189,24 @@ public class ProjectService : IProjectService
     public async Task<bool> DeleteProjectAsync(Guid projectId, Guid userId, CancellationToken ct = default)
     {
         var project = await _dbContext.CarProjects
+            .Include(p => p.GeneratedImages)
             .FirstOrDefaultAsync(p => p.Id == projectId && p.UserId == userId, ct);
 
         if (project == null)
         {
             return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(project.OriginalImageBlobKey))
+        {
+            await _mediaBlobStore.DeleteAsync(project.OriginalImageBlobKey, ct);
+        }
+
+        foreach (var key in project.GeneratedImages
+                     .Select(img => img.BlobKey)
+                     .Where(k => !string.IsNullOrWhiteSpace(k)))
+        {
+            await _mediaBlobStore.DeleteAsync(key, ct);
         }
 
         _dbContext.CarProjects.Remove(project);
@@ -224,9 +242,18 @@ public class ProjectService : IProjectService
             throw new ArgumentException("Unsupported or invalid image data. Allowed formats: PNG, JPEG, WebP.");
         }
 
+        // Clients (e.g. Flutter http MultipartFile) often send application/octet-stream.
+        // Trust magic-byte sniffing; only reject clearly wrong declared MIME types.
         var declared = (contentType ?? string.Empty).Trim().ToLowerInvariant();
+        var semicolon = declared.IndexOf(';');
+        if (semicolon >= 0)
+        {
+            declared = declared[..semicolon].Trim();
+        }
+
         if (!string.IsNullOrEmpty(declared) &&
-            declared is not ("image/jpeg" or "image/jpg" or "image/png" or "image/webp"))
+            declared is not ("image/jpeg" or "image/jpg" or "image/png" or "image/webp"
+                or "application/octet-stream" or "binary/octet-stream"))
         {
             throw new ArgumentException("Unsupported image format. Allowed formats: PNG, JPEG, WebP.");
         }
@@ -234,13 +261,33 @@ public class ProjectService : IProjectService
         // Prefer sniffed type over client-declared MIME.
         var storedContentType = detectedContentType;
 
-        project.OriginalImageData = imageBytes;
+        if (!string.IsNullOrWhiteSpace(project.OriginalImageBlobKey))
+        {
+            await _mediaBlobStore.DeleteAsync(project.OriginalImageBlobKey, ct);
+        }
+
+        var blobKey = await _mediaBlobStore.PutAsync("projects", projectId, imageBytes, ct);
+        if (_mediaBlobStore.PreferInlineDatabaseBytes || string.IsNullOrWhiteSpace(blobKey))
+        {
+            project.OriginalImageData = imageBytes;
+            project.OriginalImageBlobKey = null;
+        }
+        else
+        {
+            project.OriginalImageData = null;
+            project.OriginalImageBlobKey = blobKey;
+        }
+
         project.OriginalImageContentType = storedContentType;
         project.OriginalImageSizeBytes = imageBytes.Length;
         project.UpdatedAtUtc = DateTime.UtcNow;
 
         await _dbContext.SaveChangesAsync(ct);
-        _logger.LogInformation("Saved vehicle original image for Project {ProjectId} ({SizeBytes} bytes) into SQL Server", projectId, imageBytes.Length);
+        _logger.LogInformation(
+            "Saved vehicle original image for Project {ProjectId} ({SizeBytes} bytes) via {Provider}",
+            projectId,
+            imageBytes.Length,
+            _mediaBlobStore.PreferInlineDatabaseBytes ? "Sql" : "Blob");
 
         return true;
     }
@@ -253,10 +300,16 @@ public class ProjectService : IProjectService
         var project = await _dbContext.CarProjects
             .AsNoTracking()
             .Where(p => p.Id == projectId && p.UserId == userId)
-            .Select(p => new { p.OriginalImageData, p.OriginalImageContentType })
+            .Select(p => new { p.OriginalImageData, p.OriginalImageBlobKey, p.OriginalImageContentType })
             .FirstOrDefaultAsync(ct);
 
-        if (project == null || project.OriginalImageData == null)
+        if (project == null)
+        {
+            throw new KeyNotFoundException("Image not found for this project.");
+        }
+
+        var bytes = await _mediaBlobStore.GetAsync(project.OriginalImageBlobKey, project.OriginalImageData, ct);
+        if (bytes == null || bytes.Length == 0)
         {
             throw new KeyNotFoundException("Image not found for this project.");
         }
@@ -265,7 +318,7 @@ public class ProjectService : IProjectService
             ? "image/png"
             : project.OriginalImageContentType;
 
-        return (project.OriginalImageData, contentType);
+        return (bytes, contentType);
     }
 
     /// <summary>
