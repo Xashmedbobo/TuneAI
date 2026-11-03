@@ -24,7 +24,8 @@ public record TuningRequestDto(
     int CreditsCost,
     DateTime CreatedAtUtc,
     DateTime? CompletedAtUtc,
-    List<Guid> GeneratedImageIds
+    List<Guid> GeneratedImageIds,
+    List<Guid> FavoriteImageIds
 );
 
 public record GeneratedImageMetadataDto(

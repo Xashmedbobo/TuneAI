@@ -36,6 +36,7 @@ public class OpenAIService : IOpenAIService
         {
             if (_options.UseLocalMockWhenApiKeyMissing)
             {
+                // Keep the uploaded photo dimensions (demo mock files are often smaller).
                 return await CreateLocalMockResultAsync(
                     request.ImageBytes,
                     request.Prompt,
@@ -89,8 +90,11 @@ public class OpenAIService : IOpenAIService
         // 4. Size parameter
         form.Add(new StringContent(size, Encoding.UTF8), "size");
 
-        // 5. Response format (request base64 to avoid temporary URL expiration and extra downloads)
-        form.Add(new StringContent("b64_json", Encoding.UTF8), "response_format");
+        // 5. Response format — DALL·E only. GPT image models always return b64_json and reject this field.
+        if (OpenAIOptions.SupportsResponseFormat(model))
+        {
+            form.Add(new StringContent("b64_json", Encoding.UTF8), "response_format");
+        }
 
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
@@ -112,11 +116,11 @@ public class OpenAIService : IOpenAIService
         {
             if (_options.UseLocalMockWhenApiKeyMissing)
             {
-                // Minimal 1x1 PNG when no source photo exists for local Development.
-                var placeholderPng = Convert.FromBase64String(
-                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO5nN9kAAAAASUVORK5CYII=");
+                var mockBytes = await LoadLocalMockImageAsync(cancellationToken)
+                    ?? Convert.FromBase64String(
+                        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO5nN9kAAAAASUVORK5CYII=");
                 return await CreateLocalMockResultAsync(
-                    placeholderPng,
+                    mockBytes,
                     request.Prompt,
                     "Text-to-Image Generation (local mock)",
                     cancellationToken);
@@ -143,15 +147,21 @@ public class OpenAIService : IOpenAIService
             );
         }
 
-        var payload = new
+        var quality = OpenAIOptions.ResolveQuality(model, request.Quality, _options.DefaultQuality);
+        var payload = new Dictionary<string, object?>
         {
-            model = model,
-            prompt = request.Prompt,
-            n = 1,
-            size = request.Size ?? _options.DefaultSize,
-            quality = request.Quality ?? _options.DefaultQuality,
-            response_format = "b64_json"
+            ["model"] = model,
+            ["prompt"] = request.Prompt,
+            ["n"] = 1,
+            ["size"] = request.Size ?? _options.DefaultSize,
+            ["quality"] = quality
         };
+
+        // GPT image models always return b64_json and reject response_format with unknown_parameter.
+        if (OpenAIOptions.SupportsResponseFormat(model))
+        {
+            payload["response_format"] = "b64_json";
+        }
 
         var json = JsonSerializer.Serialize(payload);
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint)
@@ -180,6 +190,37 @@ public class OpenAIService : IOpenAIService
             ImageBytes: imageBytes,
             RevisedPrompt: $"[LOCAL MOCK] {prompt}"
         ));
+    }
+
+    private static readonly string[] LocalMockCandidates =
+    [
+        Path.Combine("Assets", "Examples", "mock_generated.jpg"),
+        Path.Combine("Assets", "Examples", "sample_car_tuned_mock.jpg"),
+        Path.Combine("Assets", "Examples", "sample_car_01.jpg"),
+    ];
+
+    private async Task<byte[]?> LoadLocalMockImageAsync(CancellationToken cancellationToken)
+    {
+        foreach (var relative in LocalMockCandidates)
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, relative);
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            try
+            {
+                return await File.ReadAllBytesAsync(path, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to read local mock image at {Path}.", path);
+            }
+        }
+
+        _logger.LogWarning("No local mock example images found under Assets/Examples.");
+        return null;
     }
 
     private async Task<OpenAIGenerationResult> ExecuteAndParseResponseAsync(

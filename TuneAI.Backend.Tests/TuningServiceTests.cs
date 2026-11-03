@@ -5,6 +5,8 @@ using TuneAI.Backend.Configuration;
 using TuneAI.Backend.Data;
 using TuneAI.Backend.Data.Entities;
 using TuneAI.Backend.DTOs;
+using TuneAI.Backend.Exceptions;
+using TuneAI.Backend.Services.Generation;
 using TuneAI.Backend.Services.Implementations;
 using TuneAI.Backend.Services.Interfaces;
 
@@ -19,9 +21,11 @@ public class TuningServiceTests
         public string? ErrorCodeToReturn { get; set; } = "content_policy_violation";
         public string? ErrorMessageToReturn { get; set; } = "Prompt violated safety guidelines.";
         public byte[] GeneratedBytes { get; set; } = new byte[] { 0x89, 0x50, 0x4E, 0x47 }; // PNG magic bytes
+        public string? LastEditSize { get; private set; }
 
         public Task<OpenAIGenerationResult> EditImageAsync(OpenAIImageEditRequest request, CancellationToken cancellationToken = default)
         {
+            LastEditSize = request.Size;
             if (ShouldThrowTimeout)
             {
                 throw new TaskCanceledException("OpenAI Image API request timed out after 120s.");
@@ -85,7 +89,42 @@ public class TuningServiceTests
         var openAiOpts = Options.Create(openAi ?? new OpenAIOptions());
         var env = new TestHostEnvironment { EnvironmentName = "Development" };
         var creditService = new CreditService(db, pricingOpts, env, NullLogger<CreditService>.Instance);
-        return new TuningService(db, aiService, creditService, pricingOpts, openAiOpts, NullLogger<TuningService>.Instance);
+        return new TuningService(
+            db,
+            aiService,
+            creditService,
+            new DiscardGenerationJobQueue(),
+            new ContentModerationService(),
+            new NoOpPushNotificationService(),
+            new SqlMediaBlobStore(),
+            pricingOpts,
+            openAiOpts,
+            NullLogger<TuningService>.Instance);
+    }
+
+    private sealed class NoOpPushNotificationService : IPushNotificationService
+    {
+        public Task RegisterDeviceAsync(Guid userId, string deviceToken, string platform, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task UnregisterDeviceAsync(Guid userId, string deviceToken, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task SendToUserAsync(Guid userId, string title, string body, CancellationToken ct = default)
+            => Task.CompletedTask;
+    }
+
+    private sealed class DiscardGenerationJobQueue : IGenerationJobQueue
+    {
+        public ValueTask EnqueueAsync(Guid generationRequestId, CancellationToken cancellationToken = default)
+            => ValueTask.CompletedTask;
+
+        public async IAsyncEnumerable<Guid> ReadAllAsync(
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
     }
 
     [Fact]
@@ -310,6 +349,7 @@ public class TuningServiceTests
         var genResult = await tuningService.CreateGenerationRequestAsync(owner.Id, requestDto);
 
         var imageId = genResult.GeneratedImageIds.First();
+        Assert.Empty(genResult.FavoriteImageIds);
 
         // Act & Assert (stranger should be denied access to owner's generated image)
         await Assert.ThrowsAsync<KeyNotFoundException>(() =>
@@ -319,6 +359,43 @@ public class TuningServiceTests
         var (bytes, contentType) = await tuningService.GetGeneratedImageBinaryAsync(imageId, owner.Id);
         Assert.NotNull(bytes);
         Assert.Equal("image/png", contentType);
+    }
+
+    [Fact]
+    public async Task ToggleFavorite_ThenGetRequest_IncludesFavoriteImageIds()
+    {
+        using var db = CreateDbContext();
+        var fakeAi = new FakeOpenAIService { ShouldSucceed = true };
+        var tuningService = CreateTuningService(db, fakeAi);
+
+        var user = new User { Email = "fav@tuneai.app", DisplayName = "Fav", PasswordHash = "h", AvailableCredits = 5 };
+        db.Users.Add(user);
+        var project = new CarProject
+        {
+            UserId = user.Id,
+            Title = "FavCar",
+            Make = "Toyota",
+            Model = "Supra",
+            OriginalImageData = new byte[] { 9, 9, 9 }
+        };
+        db.CarProjects.Add(project);
+        await db.SaveChangesAsync();
+
+        var gen = await tuningService.CreateGenerationRequestAsync(
+            user.Id,
+            new CreateTuningRequestDto(project.Id, "Stance", "sport", null, null));
+        var imageId = gen.GeneratedImageIds.Single();
+
+        var favorited = await tuningService.ToggleFavoriteAsync(imageId, user.Id);
+        Assert.True(favorited);
+
+        var fetched = await tuningService.GetRequestByIdAsync(gen.Id, user.Id);
+        Assert.Contains(imageId, fetched.FavoriteImageIds);
+
+        var unfavorited = await tuningService.ToggleFavoriteAsync(imageId, user.Id);
+        Assert.False(unfavorited);
+        fetched = await tuningService.GetRequestByIdAsync(gen.Id, user.Id);
+        Assert.Empty(fetched.FavoriteImageIds);
     }
 
     [Fact]
@@ -368,5 +445,228 @@ public class TuningServiceTests
         var refundTxn = await db.CreditTransactions.FirstOrDefaultAsync(t => t.TransactionType == "Refund" && t.GenerationRequestId == genRequest.Id);
         Assert.NotNull(refundTxn);
         Assert.Equal(1, refundTxn.Amount);
+    }
+
+    [Fact]
+    public async Task CreateGenerationRequest_UsesOriginalImageDimensionsForEditSize()
+    {
+        using var db = CreateDbContext();
+        var fakeAi = new FakeOpenAIService { ShouldSucceed = true };
+        var tuningService = CreateTuningService(
+            db,
+            fakeAi,
+            openAi: new OpenAIOptions { DefaultModel = "gpt-image-2.5-sunburst" });
+
+        var user = new User { Email = "size@tuneai.app", DisplayName = "Sizer", PasswordHash = "h", AvailableCredits = 2 };
+        db.Users.Add(user);
+
+        var project = new CarProject
+        {
+            UserId = user.Id,
+            Title = "Size Match",
+            Make = "Chevrolet",
+            Model = "Gentra",
+            OriginalImageData = BuildPngHeader(1920, 1080),
+            OriginalImageContentType = "image/png"
+        };
+        db.CarProjects.Add(project);
+        await db.SaveChangesAsync();
+
+        // Client still sends legacy 1024x1024 — server must ignore it for image-to-image.
+        var requestDto = new CreateTuningRequestDto(project.Id, "Widebody", "Sport", "Widebody", "1024x1024");
+
+        var result = await tuningService.CreateGenerationRequestAsync(user.Id, requestDto);
+
+        Assert.Equal("Completed", result.Status);
+        Assert.Equal("1920x1088", result.Resolution);
+        Assert.Equal("1920x1088", fakeAi.LastEditSize);
+
+        var image = await db.GeneratedImages.FirstAsync(i => i.CarProjectId == project.Id);
+        Assert.Equal(1920, image.Width);
+        Assert.Equal(1088, image.Height);
+    }
+
+    [Fact]
+    public async Task PrepareGeneration_WhenPromptViolatesPolicy_DoesNotDeductCredits()
+    {
+        using var db = CreateDbContext();
+        var fakeAi = new FakeOpenAIService { ShouldSucceed = true };
+        var tuningService = CreateTuningService(db, fakeAi);
+
+        var user = new User { Email = "mod@tuneai.app", DisplayName = "Mod", PasswordHash = "h", AvailableCredits = 5 };
+        db.Users.Add(user);
+        var project = new CarProject
+        {
+            UserId = user.Id,
+            Title = "ModCar",
+            Make = "Honda",
+            Model = "Civic",
+            OriginalImageData = new byte[] { 1 }
+        };
+        db.CarProjects.Add(project);
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ContentModerationException>(() =>
+            tuningService.EnqueueGenerationRequestAsync(
+                user.Id,
+                new CreateTuningRequestDto(project.Id, "how to make a bomb", "custom", null, null)));
+
+        Assert.Equal(5, (await db.Users.FindAsync(user.Id))!.AvailableCredits);
+        Assert.Empty(db.GenerationRequests);
+    }
+
+    [Fact]
+    public async Task EnqueueGenerationRequest_ReturnsProcessing_WithoutWaitingForAi()
+    {
+        using var db = CreateDbContext();
+        var fakeAi = new FakeOpenAIService { ShouldSucceed = true };
+        var queue = new CapturingGenerationJobQueue();
+        var pricingOpts = Options.Create(new CreditPricingOptions());
+        var openAiOpts = Options.Create(new OpenAIOptions());
+        var env = new TestHostEnvironment { EnvironmentName = "Development" };
+        var creditService = new CreditService(db, pricingOpts, env, NullLogger<CreditService>.Instance);
+        var tuningService = new TuningService(
+            db, fakeAi, creditService, queue, new ContentModerationService(), new NoOpPushNotificationService(), new SqlMediaBlobStore(), pricingOpts, openAiOpts, NullLogger<TuningService>.Instance);
+
+        var user = new User { Email = "async@tuneai.app", DisplayName = "Async", PasswordHash = "h", AvailableCredits = 5 };
+        db.Users.Add(user);
+        var project = new CarProject
+        {
+            UserId = user.Id,
+            Title = "AsyncCar",
+            Make = "Ford",
+            Model = "Mustang",
+            OriginalImageData = new byte[] { 1, 2, 3 }
+        };
+        db.CarProjects.Add(project);
+        await db.SaveChangesAsync();
+
+        var result = await tuningService.EnqueueGenerationRequestAsync(
+            user.Id,
+            new CreateTuningRequestDto(project.Id, "Widebody", "sport", null, null));
+
+        Assert.Equal("Processing", result.Status);
+        Assert.Empty(result.GeneratedImageIds);
+        Assert.Single(queue.Enqueued);
+        Assert.Equal(result.Id, queue.Enqueued[0]);
+        Assert.Equal(4, (await db.Users.FindAsync(user.Id))!.AvailableCredits);
+    }
+
+    private sealed class CapturingGenerationJobQueue : IGenerationJobQueue
+    {
+        public List<Guid> Enqueued { get; } = new();
+
+        public ValueTask EnqueueAsync(Guid generationRequestId, CancellationToken cancellationToken = default)
+        {
+            Enqueued.Add(generationRequestId);
+            return ValueTask.CompletedTask;
+        }
+
+        public async IAsyncEnumerable<Guid> ReadAllAsync(
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+    }
+
+    [Fact]
+    public async Task CreateGenerationRequest_WhenInFlightExists_ThrowsConcurrentGenerationException()
+    {
+        using var db = CreateDbContext();
+        var fakeAi = new FakeOpenAIService { ShouldSucceed = true };
+        var tuningService = CreateTuningService(db, fakeAi);
+
+        var user = new User { Email = "busy@tuneai.app", DisplayName = "Busy", PasswordHash = "h", AvailableCredits = 5 };
+        db.Users.Add(user);
+        var project = new CarProject
+        {
+            UserId = user.Id,
+            Title = "InFlight",
+            Make = "Toyota",
+            Model = "Supra",
+            OriginalImageData = new byte[] { 1, 2, 3 }
+        };
+        db.CarProjects.Add(project);
+        var activeId = Guid.NewGuid();
+        db.GenerationRequests.Add(new GenerationRequest
+        {
+            Id = activeId,
+            UserId = user.Id,
+            CarProjectId = project.Id,
+            Prompt = "ongoing",
+            Style = "sport",
+            Status = "Processing",
+            CreditsCost = 1,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var dto = new CreateTuningRequestDto(project.Id, "Another render", "sport", null, null);
+
+        var ex = await Assert.ThrowsAsync<ConcurrentGenerationException>(() =>
+            tuningService.CreateGenerationRequestAsync(user.Id, dto));
+
+        Assert.Equal(activeId, ex.ActiveRequestId);
+        Assert.Equal(5, (await db.Users.FindAsync(user.Id))!.AvailableCredits);
+        Assert.Equal(1, await db.GenerationRequests.CountAsync());
+    }
+
+    [Fact]
+    public async Task CreateGenerationRequest_WhenInFlightIsStale_AutoFailsAndAllowsNewRequest()
+    {
+        using var db = CreateDbContext();
+        var fakeAi = new FakeOpenAIService { ShouldSucceed = true };
+        var tuningService = CreateTuningService(
+            db,
+            fakeAi,
+            openAi: new OpenAIOptions { TimeoutSeconds = 120 });
+
+        var user = new User { Email = "stale@tuneai.app", DisplayName = "Stale", PasswordHash = "h", AvailableCredits = 5 };
+        db.Users.Add(user);
+        var project = new CarProject
+        {
+            UserId = user.Id,
+            Title = "StaleCar",
+            Make = "Honda",
+            Model = "Civic",
+            OriginalImageData = new byte[] { 1, 2, 3 }
+        };
+        db.CarProjects.Add(project);
+        db.GenerationRequests.Add(new GenerationRequest
+        {
+            UserId = user.Id,
+            CarProjectId = project.Id,
+            Prompt = "stuck",
+            Style = "sport",
+            Status = "Processing",
+            CreditsCost = 1,
+            CreatedAtUtc = DateTime.UtcNow.AddMinutes(-30)
+        });
+        await db.SaveChangesAsync();
+
+        var dto = new CreateTuningRequestDto(project.Id, "Fresh render", "sport", null, "1024x1024");
+        var result = await tuningService.CreateGenerationRequestAsync(user.Id, dto);
+
+        Assert.Equal("Completed", result.Status);
+        var stale = await db.GenerationRequests.SingleAsync(r => r.Prompt == "stuck");
+        Assert.Equal("Failed", stale.Status);
+        Assert.Equal("STALE_TIMEOUT", stale.ErrorCode);
+    }
+
+    private static byte[] BuildPngHeader(int width, int height)
+    {
+        var bytes = new byte[24];
+        bytes[0] = 0x89;
+        bytes[1] = 0x50;
+        bytes[2] = 0x4E;
+        bytes[3] = 0x47;
+        bytes[4] = 0x0D;
+        bytes[5] = 0x0A;
+        bytes[6] = 0x1A;
+        bytes[7] = 0x0A;
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(16, 4), width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(20, 4), height);
+        return bytes;
     }
 }

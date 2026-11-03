@@ -5,6 +5,8 @@ using TuneAI.Backend.Data;
 using TuneAI.Backend.Data.Entities;
 using TuneAI.Backend.DTOs;
 using TuneAI.Backend.Exceptions;
+using TuneAI.Backend.Helpers;
+using TuneAI.Backend.Services.Generation;
 using TuneAI.Backend.Services.Interfaces;
 
 namespace TuneAI.Backend.Services.Implementations;
@@ -14,6 +16,10 @@ public class TuningService : ITuningService
     private readonly TuneAIDbContext _dbContext;
     private readonly IOpenAIService _openAIService;
     private readonly ICreditService _creditService;
+    private readonly IGenerationJobQueue _generationJobQueue;
+    private readonly IContentModerationService _contentModeration;
+    private readonly IPushNotificationService _pushNotificationService;
+    private readonly IMediaBlobStore _mediaBlobStore;
     private readonly CreditPricingOptions _pricingOptions;
     private readonly OpenAIOptions _openAIOptions;
     private readonly ILogger<TuningService> _logger;
@@ -36,6 +42,10 @@ public class TuningService : ITuningService
         TuneAIDbContext dbContext,
         IOpenAIService openAIService,
         ICreditService creditService,
+        IGenerationJobQueue generationJobQueue,
+        IContentModerationService contentModeration,
+        IPushNotificationService pushNotificationService,
+        IMediaBlobStore mediaBlobStore,
         IOptions<CreditPricingOptions> pricingOptions,
         IOptions<OpenAIOptions> openAIOptions,
         ILogger<TuningService> logger)
@@ -43,6 +53,10 @@ public class TuningService : ITuningService
         _dbContext = dbContext;
         _openAIService = openAIService;
         _creditService = creditService;
+        _generationJobQueue = generationJobQueue;
+        _contentModeration = contentModeration;
+        _pushNotificationService = pushNotificationService;
+        _mediaBlobStore = mediaBlobStore;
         _pricingOptions = pricingOptions?.Value ?? new CreditPricingOptions();
         _openAIOptions = openAIOptions?.Value ?? new OpenAIOptions();
         _logger = logger;
@@ -55,12 +69,106 @@ public class TuningService : ITuningService
         CreateTuningRequestDto dto,
         CancellationToken ct = default)
     {
+        var prepared = await PrepareGenerationAsync(userId, dto, ct);
+        return await RunOpenAiAndFinalizeAsync(
+            prepared.Request,
+            prepared.Project,
+            prepared.HasOriginalImage,
+            prepared.OriginalImageBytes,
+            prepared.FullTuningPrompt,
+            prepared.StyleForNotification,
+            throwOnFailure: true,
+            ct);
+    }
+
+    public async Task<TuningRequestDto> EnqueueGenerationRequestAsync(
+        Guid userId,
+        CreateTuningRequestDto dto,
+        CancellationToken ct = default)
+    {
+        var prepared = await PrepareGenerationAsync(userId, dto, ct);
+        await _generationJobQueue.EnqueueAsync(prepared.Request.Id, ct);
+        _logger.LogInformation("Queued generation request {RequestId} for background processing.", prepared.Request.Id);
+        return MapToDto(prepared.Request, Array.Empty<Guid>());
+    }
+
+    public async Task ProcessQueuedGenerationAsync(Guid generationRequestId, CancellationToken ct = default)
+    {
+        var genRequest = await _dbContext.GenerationRequests
+            .FirstOrDefaultAsync(r => r.Id == generationRequestId, ct);
+
+        if (genRequest == null)
+        {
+            _logger.LogWarning("Queued generation {RequestId} not found — skipping.", generationRequestId);
+            return;
+        }
+
+        if (genRequest.Status is not ("Pending" or "Processing"))
+        {
+            _logger.LogInformation(
+                "Queued generation {RequestId} already in status {Status} — skipping.",
+                generationRequestId,
+                genRequest.Status);
+            return;
+        }
+
+        var project = await _dbContext.CarProjects
+            .FirstOrDefaultAsync(p => p.Id == genRequest.CarProjectId, ct);
+
+        if (project == null)
+        {
+            genRequest.Status = "Failed";
+            genRequest.ErrorCode = "PROJECT_MISSING";
+            genRequest.ErrorMessage = "Car project was deleted before generation finished.";
+            genRequest.CompletedAtUtc = DateTime.UtcNow;
+            await _dbContext.SaveChangesAsync(CancellationToken.None);
+            await _creditService.RefundCreditsAtomicAsync(
+                genRequest.UserId,
+                genRequest.CreditsCost,
+                $"Refund for failed generation request {genRequest.Id}: project missing",
+                genRequest.Id,
+                CancellationToken.None);
+            return;
+        }
+
+        if (genRequest.Status == "Pending")
+        {
+            genRequest.Status = "Processing";
+            await _dbContext.SaveChangesAsync(ct);
+        }
+
+        var originalImageBytes = await ResolveOriginalImageBytesAsync(project, ct);
+        var hasOriginalImage = originalImageBytes is { Length: > 0 };
+        var fullTuningPrompt = BuildTuningPrompt(
+            project,
+            hasOriginalImage,
+            genRequest.Prompt,
+            genRequest.Style,
+            genRequest.TargetParts);
+
+        await RunOpenAiAndFinalizeAsync(
+            genRequest,
+            project,
+            hasOriginalImage,
+            originalImageBytes,
+            fullTuningPrompt,
+            genRequest.Style,
+            throwOnFailure: false,
+            ct);
+    }
+
+    private async Task<(GenerationRequest Request, CarProject Project, bool HasOriginalImage, byte[]? OriginalImageBytes, string FullTuningPrompt, string StyleForNotification)> PrepareGenerationAsync(
+        Guid userId,
+        CreateTuningRequestDto dto,
+        CancellationToken ct)
+    {
         if (string.IsNullOrWhiteSpace(dto.Prompt) && string.IsNullOrWhiteSpace(dto.Style))
         {
             throw new ArgumentException("A prompt or tuning style must be specified.");
         }
 
-        // 1. Verify project exists and belongs to the user
+        _contentModeration.EnsureGenerationTextAllowed(dto.Prompt, dto.Style, dto.TargetParts);
+
         var project = await _dbContext.CarProjects
             .FirstOrDefaultAsync(p => p.Id == dto.CarProjectId && p.UserId == userId, ct);
 
@@ -68,6 +176,8 @@ public class TuningService : ITuningService
         {
             throw new KeyNotFoundException($"Project '{dto.CarProjectId}' was not found or access is denied.");
         }
+
+        await EnsureNoActiveGenerationAsync(userId, ct);
 
         var openAiModel = !string.IsNullOrWhiteSpace(_openAIOptions.DefaultModel)
             ? _openAIOptions.DefaultModel
@@ -79,9 +189,8 @@ public class TuningService : ITuningService
         }
 
         var creditsCost = _pricingOptions.GenerationCostCredits > 0 ? _pricingOptions.GenerationCostCredits : 1;
-
-        // 2. Determine request mode: Image-to-Image (if source photo exists) or Text-to-Image
-        bool hasOriginalImage = project.OriginalImageData != null && project.OriginalImageData.Length > 0;
+        var originalImageBytes = await ResolveOriginalImageBytesAsync(project, ct);
+        bool hasOriginalImage = originalImageBytes is { Length: > 0 };
         var requestMode = hasOriginalImage ? "ImageToImageEdit" : "TextToImagePrompt";
 
         var promptText = (dto.Prompt ?? string.Empty).Trim();
@@ -91,7 +200,12 @@ public class TuningService : ITuningService
             throw new ArgumentException("A prompt or tuning style must be specified.");
         }
 
-        // Create the request row first so the debit ledger can reference GenerationRequestId.
+        var resolvedResolution = ResolveOutputResolution(
+            hasOriginalImage,
+            originalImageBytes,
+            openAiModel,
+            dto.Resolution);
+
         var genRequest = new GenerationRequest
         {
             CarProjectId = dto.CarProjectId,
@@ -99,7 +213,7 @@ public class TuningService : ITuningService
             Prompt = string.IsNullOrWhiteSpace(promptText) ? styleText : promptText,
             Style = string.IsNullOrWhiteSpace(styleText) ? "Custom" : styleText,
             TargetParts = dto.TargetParts?.Trim(),
-            Resolution = dto.Resolution ?? "1024x1024",
+            Resolution = resolvedResolution,
             RequestMode = requestMode,
             Status = "Pending",
             OpenAiModel = openAiModel,
@@ -110,7 +224,6 @@ public class TuningService : ITuningService
         _dbContext.GenerationRequests.Add(genRequest);
         await _dbContext.SaveChangesAsync(ct);
 
-        // 3. Concurrency-safe atomic credit deduction (linked to this request)
         var deducted = await _creditService.DeductCreditsAtomicAsync(
             userId,
             creditsCost,
@@ -131,33 +244,61 @@ public class TuningService : ITuningService
         genRequest.Status = "Processing";
         await _dbContext.SaveChangesAsync(ct);
 
-        // 4. Construct prompt preserving vehicle identity
+        var fullTuningPrompt = BuildTuningPrompt(
+            project,
+            hasOriginalImage,
+            promptText,
+            styleText,
+            dto.TargetParts);
+
+        return (genRequest, project, hasOriginalImage, originalImageBytes, fullTuningPrompt, styleText);
+    }
+
+    private async Task<byte[]?> ResolveOriginalImageBytesAsync(CarProject project, CancellationToken ct)
+        => await _mediaBlobStore.GetAsync(project.OriginalImageBlobKey, project.OriginalImageData, ct);
+
+    private string BuildTuningPrompt(
+        CarProject project,
+        bool hasOriginalImage,
+        string promptText,
+        string styleText,
+        string? targetParts)
+    {
         var styleEnhancement = PredefinedStyles.FirstOrDefault(s =>
                 s.Id.Equals(styleText, StringComparison.OrdinalIgnoreCase) ||
                 s.Name.Equals(styleText, StringComparison.OrdinalIgnoreCase))
             ?.PromptEnhancement ?? styleText;
         var carIdentity = $"{project.Year} {project.Make} {project.Model}".Trim();
+        var parts = targetParts ?? "aerodynamic body styling and custom wheels";
 
-        string fullTuningPrompt;
         if (hasOriginalImage)
         {
-            // Identity-preserving image-to-image edit instruction
-            fullTuningPrompt = $"Modify the car in the image: Apply {styleEnhancement}. Selected modifications: {dto.TargetParts ?? "aerodynamic body styling and custom wheels"}. User details: {promptText}. Crucial instruction: Preserve the car's recognizable body proportions, perspective angle, lighting, and core vehicle silhouette while applying realistic high-end modifications.";
-        }
-        else
-        {
-            // Concept text-to-image prompt
-            fullTuningPrompt = $"A high-detail realistic modified tuning concept of a {carIdentity}. Style: {styleEnhancement}. Modifications: {dto.TargetParts ?? "custom aerodynamic kit and wheels"}. Details: {promptText}. Photorealistic 8K render, automotive studio lighting.";
+            return $"Modify the car in the image: Apply {styleEnhancement}. Selected modifications: {parts}. User details: {promptText}. Crucial instruction: Preserve the car's recognizable body proportions, perspective angle, lighting, and core vehicle silhouette while applying realistic high-end modifications.";
         }
 
-        // 5. Invoke OpenAI Image API with timeout and resilience protection
+        return $"A high-detail realistic modified tuning concept of a {carIdentity}. Style: {styleEnhancement}. Modifications: {parts}. Details: {promptText}. Photorealistic 8K render, automotive studio lighting.";
+    }
+
+    private async Task<TuningRequestDto> RunOpenAiAndFinalizeAsync(
+        GenerationRequest genRequest,
+        CarProject project,
+        bool hasOriginalImage,
+        byte[]? originalImageBytes,
+        string fullTuningPrompt,
+        string styleForNotification,
+        bool throwOnFailure,
+        CancellationToken ct)
+    {
+        var userId = genRequest.UserId;
+        var creditsCost = genRequest.CreditsCost;
+
         OpenAIGenerationResult aiResult;
         try
         {
-            if (hasOriginalImage)
+            if (hasOriginalImage && originalImageBytes is { Length: > 0 })
             {
                 aiResult = await _openAIService.EditImageAsync(new OpenAIImageEditRequest(
-                    ImageBytes: project.OriginalImageData!,
+                    ImageBytes: originalImageBytes,
                     ImageContentType: project.OriginalImageContentType ?? "image/png",
                     Prompt: fullTuningPrompt,
                     Model: genRequest.OpenAiModel,
@@ -225,19 +366,36 @@ public class TuningService : ITuningService
             _logger.LogWarning("Generation request {RequestId} failed with code {ErrorCode}. User refunded.",
                 genRequest.Id, genRequest.ErrorCode);
 
-            throw new InvalidOperationException($"AI Tuning failed: {sanitizedMsg} (Code: {genRequest.ErrorCode}). Your credit has been refunded.");
+            if (throwOnFailure)
+            {
+                throw new InvalidOperationException($"AI Tuning failed: {sanitizedMsg} (Code: {genRequest.ErrorCode}). Your credit has been refunded.");
+            }
+
+            return MapToDto(genRequest, Array.Empty<Guid>());
         }
 
-        // 7. Persist generated image binary into SQL Server VARBINARY(MAX)
+        if (!ImageDimensionReader.TryGetDimensions(aiResult.ImageBytes, out var outWidth, out var outHeight)
+            && !ImageDimensionReader.TryParseSizeToken(genRequest.Resolution, out outWidth, out outHeight))
+        {
+            outWidth = 1024;
+            outHeight = 1024;
+        }
+
+        var imageId = Guid.NewGuid();
+        var blobKey = await _mediaBlobStore.PutAsync("generated", imageId, aiResult.ImageBytes, CancellationToken.None);
+        var storeInline = _mediaBlobStore.PreferInlineDatabaseBytes || string.IsNullOrWhiteSpace(blobKey);
+
         var generatedImage = new GeneratedImage
         {
+            Id = imageId,
             GenerationRequestId = genRequest.Id,
             CarProjectId = project.Id,
-            ImageData = aiResult.ImageBytes,
-            ContentType = "image/png",
+            ImageData = storeInline ? aiResult.ImageBytes : Array.Empty<byte>(),
+            BlobKey = storeInline ? null : blobKey,
+            ContentType = DetectGeneratedContentType(aiResult.ImageBytes),
             SizeBytes = aiResult.ImageBytes.Length,
-            Width = 1024,
-            Height = 1024,
+            Width = outWidth,
+            Height = outHeight,
             RevisedPrompt = aiResult.RevisedPrompt,
             IsFavorite = false,
             CreatedAtUtc = DateTime.UtcNow
@@ -249,54 +407,41 @@ public class TuningService : ITuningService
         genRequest.CompletedAtUtc = DateTime.UtcNow;
         project.UpdatedAtUtc = DateTime.UtcNow;
 
-        // Create success notification
+        var notifTitle = "Tuning Concept Ready!";
+        var notifBody = $"Your {styleForNotification} concept for {project.Title} has been successfully rendered.";
         _dbContext.Notifications.Add(new Notification
         {
             UserId = userId,
-            Title = "Tuning Concept Ready!",
-            Message = $"Your {dto.Style} concept for {project.Title} has been successfully rendered.",
+            Title = notifTitle,
+            Message = notifBody,
             Type = "GenerationCompleted"
         });
 
-        await _dbContext.SaveChangesAsync(ct);
+        await _dbContext.SaveChangesAsync(CancellationToken.None);
 
-        _logger.LogInformation("Generation request {RequestId} completed successfully. Saved {Bytes} bytes image to SQL Server.",
-            genRequest.Id, generatedImage.SizeBytes);
-
-        return new TuningRequestDto(
-            genRequest.Id,
-            genRequest.CarProjectId,
-            genRequest.UserId,
-            genRequest.Prompt,
-            genRequest.Style,
-            genRequest.TargetParts,
-            genRequest.Resolution,
-            genRequest.RequestMode,
-            genRequest.Status,
-            genRequest.OpenAiModel,
-            null,
-            null,
-            genRequest.CreditsCost,
-            genRequest.CreatedAtUtc,
-            genRequest.CompletedAtUtc,
-            new List<Guid> { generatedImage.Id }
-        );
-    }
-
-    public async Task<TuningRequestDto> GetRequestByIdAsync(Guid requestId, Guid userId, CancellationToken ct = default)
-    {
-        var request = await _dbContext.GenerationRequests
-            .AsNoTracking()
-            .Where(r => r.Id == requestId && r.UserId == userId)
-            .Include(r => r.GeneratedImages)
-            .FirstOrDefaultAsync(ct);
-
-        if (request == null)
+        try
         {
-            throw new KeyNotFoundException($"Generation request '{requestId}' was not found or access is denied.");
+            await _pushNotificationService.SendToUserAsync(userId, notifTitle, notifBody, CancellationToken.None);
+        }
+        catch (Exception pushEx)
+        {
+            _logger.LogWarning(pushEx, "Push notification failed for user {UserId} after generation {RequestId}", userId, genRequest.Id);
         }
 
-        return new TuningRequestDto(
+        _logger.LogInformation(
+            "Generation request {RequestId} completed successfully. Saved {Bytes} bytes via {Provider}.",
+            genRequest.Id,
+            generatedImage.SizeBytes,
+            storeInline ? "Sql" : "Blob");
+
+        return MapToDto(genRequest, new List<Guid> { generatedImage.Id });
+    }
+
+    private static TuningRequestDto MapToDto(
+        GenerationRequest request,
+        IReadOnlyList<Guid> imageIds,
+        IReadOnlyList<Guid>? favoriteImageIds = null) =>
+        new(
             request.Id,
             request.CarProjectId,
             request.UserId,
@@ -312,8 +457,26 @@ public class TuningService : ITuningService
             request.CreditsCost,
             request.CreatedAtUtc,
             request.CompletedAtUtc,
-            request.GeneratedImages.Select(img => img.Id).ToList()
-        );
+            imageIds.ToList(),
+            favoriteImageIds?.ToList() ?? new List<Guid>());
+
+    public async Task<TuningRequestDto> GetRequestByIdAsync(Guid requestId, Guid userId, CancellationToken ct = default)
+    {
+        var request = await _dbContext.GenerationRequests
+            .AsNoTracking()
+            .Where(r => r.Id == requestId && r.UserId == userId)
+            .Include(r => r.GeneratedImages)
+            .FirstOrDefaultAsync(ct);
+
+        if (request == null)
+        {
+            throw new KeyNotFoundException($"Generation request '{requestId}' was not found or access is denied.");
+        }
+
+        return MapToDto(
+            request,
+            request.GeneratedImages.Select(img => img.Id).ToList(),
+            request.GeneratedImages.Where(img => img.IsFavorite).Select(img => img.Id).ToList());
     }
 
     public async Task<PagedResultDto<TuningRequestDto>> GetUserHistoryAsync(
@@ -352,7 +515,8 @@ public class TuningService : ITuningService
                 r.CreditsCost,
                 r.CreatedAtUtc,
                 r.CompletedAtUtc,
-                r.GeneratedImages.Select(img => img.Id).ToList()
+                r.GeneratedImages.Select(img => img.Id).ToList(),
+                r.GeneratedImages.Where(img => img.IsFavorite).Select(img => img.Id).ToList()
             ))
             .ToListAsync(ct);
 
@@ -376,16 +540,22 @@ public class TuningService : ITuningService
         var image = await _dbContext.GeneratedImages
             .AsNoTracking()
             .Where(img => img.Id == imageId && (img.CarProject!.UserId == userId || img.GenerationRequest!.UserId == userId))
-            .Select(img => new { img.ImageData, img.ContentType })
+            .Select(img => new { img.ImageData, img.BlobKey, img.ContentType })
             .FirstOrDefaultAsync(ct);
 
-        if (image == null || image.ImageData == null)
+        if (image == null)
+        {
+            throw new KeyNotFoundException("Generated image not found or access denied.");
+        }
+
+        var bytes = await _mediaBlobStore.GetAsync(image.BlobKey, image.ImageData, ct);
+        if (bytes == null || bytes.Length == 0)
         {
             throw new KeyNotFoundException("Generated image not found or access denied.");
         }
 
         var contentType = string.IsNullOrWhiteSpace(image.ContentType) ? "image/png" : image.ContentType;
-        return (image.ImageData, contentType);
+        return (bytes, contentType);
     }
 
     public async Task<bool> ToggleFavoriteAsync(Guid imageId, Guid userId, CancellationToken ct = default)
@@ -398,5 +568,95 @@ public class TuningService : ITuningService
         image.IsFavorite = !image.IsFavorite;
         await _dbContext.SaveChangesAsync(ct);
         return image.IsFavorite;
+    }
+
+    /// <summary>
+    /// Blocks a second generate while one is Pending/Processing.
+    /// Stale in-flight rows older than ~2× OpenAI timeout are auto-failed so users are not stuck.
+    /// </summary>
+    private async Task EnsureNoActiveGenerationAsync(Guid userId, CancellationToken ct)
+    {
+        var timeoutSeconds = _openAIOptions.TimeoutSeconds > 0 ? _openAIOptions.TimeoutSeconds : 120;
+        var staleBeforeUtc = DateTime.UtcNow.AddSeconds(-Math.Max(timeoutSeconds * 2, 300));
+
+        var inFlight = await _dbContext.GenerationRequests
+            .Where(r => r.UserId == userId && (r.Status == "Pending" || r.Status == "Processing"))
+            .OrderByDescending(r => r.CreatedAtUtc)
+            .ToListAsync(ct);
+
+        var stale = inFlight.Where(r => r.CreatedAtUtc < staleBeforeUtc).ToList();
+        if (stale.Count > 0)
+        {
+            foreach (var request in stale)
+            {
+                request.Status = "Failed";
+                request.ErrorCode = "STALE_TIMEOUT";
+                request.ErrorMessage = "Previous generation timed out and was cancelled.";
+                request.CompletedAtUtc = DateTime.UtcNow;
+            }
+
+            await _dbContext.SaveChangesAsync(ct);
+            _logger.LogWarning(
+                "Auto-failed {Count} stale in-flight generation(s) for user {UserId}.",
+                stale.Count,
+                userId);
+        }
+
+        var active = inFlight.FirstOrDefault(r => r.Status is "Pending" or "Processing");
+        if (active != null)
+        {
+            throw new ConcurrentGenerationException(
+                active.Id,
+                "A tuning generation is already in progress. Please wait for it to finish before starting another.");
+        }
+    }
+
+    /// <summary>
+    /// For image-to-image edits, prefer the uploaded photo's pixel size (mapped to an OpenAI-legal size).
+    /// Text-to-image keeps the client/default resolution.
+    /// </summary>
+    private string ResolveOutputResolution(
+        bool hasOriginalImage,
+        byte[]? originalImageBytes,
+        string openAiModel,
+        string? requestedResolution)
+    {
+        var fallback = string.IsNullOrWhiteSpace(requestedResolution)
+            ? (_openAIOptions.DefaultSize ?? "1024x1024")
+            : requestedResolution.Trim();
+
+        if (!hasOriginalImage || originalImageBytes == null || originalImageBytes.Length == 0)
+        {
+            return fallback;
+        }
+
+        if (!ImageDimensionReader.TryGetDimensions(originalImageBytes, out var width, out var height))
+        {
+            _logger.LogWarning("Could not read original image dimensions; using resolution {Resolution}.", fallback);
+            return fallback;
+        }
+
+        var resolved = OpenAIImageSizeResolver.ResolveFromSource(width, height, openAiModel, fallback);
+        _logger.LogInformation(
+            "Resolved generation size {Resolved} from original {Width}x{Height} (model {Model}).",
+            resolved, width, height, openAiModel);
+        return resolved;
+    }
+
+    private static string DetectGeneratedContentType(byte[] bytes)
+    {
+        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
+        {
+            return "image/jpeg";
+        }
+
+        if (bytes.Length >= 12
+            && bytes[0] == (byte)'R' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'F'
+            && bytes[8] == (byte)'W' && bytes[9] == (byte)'E' && bytes[10] == (byte)'B' && bytes[11] == (byte)'P')
+        {
+            return "image/webp";
+        }
+
+        return "image/png";
     }
 }
