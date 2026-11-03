@@ -291,40 +291,59 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
               ),
               child: SafeArea(
                 top: false,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _showEditDialog(context, currentProject),
-                        icon: const Icon(Icons.edit_outlined, size: 18),
-                        label: Text(l10n.t('edit')),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(foregroundColor: TuneAITheme.danger),
-                        onPressed: () => _confirmDelete(context, currentProject),
-                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                        label: Text(l10n.t('delete')),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => TuningStudioScreen(project: currentProject),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final narrow = constraints.maxWidth < 360;
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => _showEditDialog(context, currentProject),
+                            child: narrow
+                                ? const Icon(Icons.edit_outlined, size: 18)
+                                : Text(l10n.t('edit'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(foregroundColor: TuneAITheme.danger),
+                            onPressed: () => _confirmDelete(context, currentProject),
+                            child: narrow
+                                ? const Icon(Icons.delete_outline_rounded, size: 18)
+                                : Text(l10n.t('delete'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: ElevatedButton(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => TuningStudioScreen(project: currentProject),
+                                ),
+                              );
+                            },
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.tune_rounded, size: 18),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    l10n.t('openStudioTitle'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.tune_rounded, size: 18),
-                        label: Text(l10n.t('openStudioTitle')),
-                      ),
-                    ),
-                  ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -408,7 +427,7 @@ class _DesignsTab extends StatelessWidget {
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
                   child: hasImage
                       ? AuthenticatedImage(
-                          imageUrl: apiService.getGeneratedImageUrl(imageId!),
+                          imageUrl: apiService.getGeneratedImageThumbUrl(imageId!),
                           fit: BoxFit.cover,
                           fallbackLabel: l10n.t('fallbackLabelDesign'),
                         )

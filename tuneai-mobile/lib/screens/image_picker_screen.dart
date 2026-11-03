@@ -1,9 +1,9 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import '../core/example_photos.dart';
 import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
 import '../models/car_project.dart';
@@ -55,6 +55,20 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
     }
   }
 
+  Future<void> _selectExamplePhoto(ExamplePhoto photo) async {
+    setState(() => _errorMessage = null);
+    try {
+      final data = await rootBundle.load(photo.assetPath);
+      setState(() {
+        _selectedBytes = data.buffer.asUint8List();
+        _filename = photo.fileName;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = context.l10n.t('couldNotAccessImage', {'error': '$e'}));
+    }
+  }
+
   Future<void> _uploadImage() async {
     if (_selectedBytes == null || _filename == null) return;
 
@@ -79,7 +93,8 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
       );
       Navigator.of(context).pop();
     } else {
-      setState(() => _errorMessage = garage.errorMessage ?? l10n.t('uploadFailed'));
+      final detail = l10n.maybeTranslate(garage.errorMessage);
+      setState(() => _errorMessage = detail.isNotEmpty ? detail : l10n.t('uploadFailed'));
     }
   }
 
@@ -119,7 +134,7 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
                     onTap: () => _pickImage(ImageSource.camera),
                     child: Column(
                       children: [
-                        const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 32),
+                        Icon(Icons.camera_alt_rounded, color: Colors.white, size: 32),
                         const SizedBox(height: 8),
                         Text(
                           l10n.t('camera'),
@@ -184,12 +199,18 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
                               ),
                               if (widget.project.hasOriginalImage) ...[
                                 const SizedBox(height: 6),
-                                Text(
-                                  l10n.t('currentPhotoSavedOnServer'),
-                                  style: GoogleFonts.outfit(
-                                    color: TuneAITheme.primary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                  child: Text(
+                                    l10n.t('currentPhotoSavedOnServer'),
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.outfit(
+                                      color: TuneAITheme.primary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -220,31 +241,73 @@ class _ImagePickerScreenState extends State<ImagePickerScreen> {
             ],
             const SizedBox(height: 24),
             SectionTitle(title: l10n.t('examplePhotos')),
+            const SizedBox(height: 8),
+            Text(
+              l10n.t('examplePhotosHint'),
+              style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12, height: 1.35),
+            ),
             const SizedBox(height: 12),
             SizedBox(
-              height: 88,
+              height: 104,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                itemCount: 5,
+                itemCount: kExamplePhotos.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemBuilder: (context, index) {
-                  return Container(
-                    width: 88,
-                    decoration: BoxDecoration(
-                      color: TuneAITheme.surfaceMuted,
+                  final photo = kExamplePhotos[index];
+                  final selected = _filename == photo.fileName;
+                  final label = Localizations.localeOf(context).languageCode == 'uz'
+                      ? photo.labelUz
+                      : photo.labelEn;
+                  return Material(
+                    color: Colors.transparent,
+                    child: InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: TuneAITheme.border),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.directions_car_outlined, color: TuneAITheme.textTertiary.withValues(alpha: 0.8)),
-                        const SizedBox(height: 4),
-                        Text(
-                          l10n.t('samplePhoto', {'index': '${index + 1}'}),
-                          style: GoogleFonts.outfit(fontSize: 10, color: TuneAITheme.textTertiary),
+                      onTap: () => _selectExamplePhoto(photo),
+                      child: Ink(
+                        width: 96,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: selected ? TuneAITheme.primary : TuneAITheme.border,
+                            width: selected ? 2 : 1,
+                          ),
                         ),
-                      ],
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(15),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.asset(photo.thumbPath, fit: BoxFit.cover),
+                              Align(
+                                alignment: Alignment.bottomCenter,
+                                child: Container(
+                                  width: double.infinity,
+                                  color: Colors.black.withValues(alpha: 0.55),
+                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  child: Text(
+                                    label,
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.outfit(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (selected)
+                                const Align(
+                                  alignment: Alignment.topRight,
+                                  child: Padding(
+                                    padding: EdgeInsets.all(4),
+                                    child: Icon(Icons.check_circle, color: TuneAITheme.primary, size: 18),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   );
                 },

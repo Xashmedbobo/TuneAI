@@ -13,46 +13,80 @@ class StyleSelectionScreen extends StatelessWidget {
 
   String? _tagForStyle(TuningStyle style) {
     for (final entry in TuneAIConstants.styleCatalog) {
-      if (entry['name']?.toLowerCase() == style.name.toLowerCase()) {
+      if (entry['id']?.toLowerCase() == style.id.toLowerCase() ||
+          entry['name']?.toLowerCase() == style.name.toLowerCase()) {
         return entry['tag'];
       }
     }
     return style.category.isNotEmpty ? style.category : null;
   }
 
-  List<Color> _gradientForStyle(String name) {
-    switch (name.toLowerCase()) {
+  List<Color> _gradientForStyle(String idOrName) {
+    switch (idOrName.toLowerCase()) {
       case 'sport':
         return const [Color(0xFF0066FF), Color(0xFF2563EB)];
       case 'jdm':
+      case 'jdm midnight':
         return const [Color(0xFFDC2626), Color(0xFFEA580C)];
       case 'racing':
+      case 'time-attack racing':
         return const [Color(0xFF111827), Color(0xFF374151)];
       case 'luxury':
+      case 'luxury vip':
         return const [Color(0xFF6366F1), Color(0xFF8B5CF6)];
       case 'offroad':
+      case 'off-road overland':
         return const [Color(0xFF059669), Color(0xFF10B981)];
+      case 'restomod':
+      case 'vintage restomod':
       case 'classic':
         return const [Color(0xFF92400E), Color(0xFFD97706)];
+      case 'black_edition':
+      case 'black edition':
+        return const [Color(0xFF111827), Color(0xFF4B5563)];
+      case 'stance':
+      case 'stance & camber':
+        return const [Color(0xFF7C3AED), Color(0xFFA855F7)];
+      case 'cyberpunk':
+      case 'cyberpunk neon':
+        return const [Color(0xFFDB2777), Color(0xFF06B6D4)];
+      case 'custom':
+      case 'custom vision':
+        return const [Color(0xFF0EA5E9), Color(0xFF2563EB)];
       default:
         return const [TuneAITheme.primary, Color(0xFF3B82F6)];
     }
   }
 
-  IconData _styleIcon(String name) {
-    switch (name.toLowerCase()) {
+  IconData _styleIcon(String idOrName) {
+    switch (idOrName.toLowerCase()) {
       case 'sport':
         return Icons.speed_rounded;
       case 'jdm':
+      case 'jdm midnight':
         return Icons.local_fire_department_rounded;
       case 'racing':
+      case 'time-attack racing':
         return Icons.sports_motorsports_rounded;
       case 'luxury':
+      case 'luxury vip':
         return Icons.diamond_outlined;
       case 'offroad':
+      case 'off-road overland':
         return Icons.terrain_rounded;
+      case 'restomod':
+      case 'vintage restomod':
       case 'classic':
         return Icons.history_edu_rounded;
+      case 'black_edition':
+      case 'black edition':
+        return Icons.dark_mode_rounded;
+      case 'stance':
+      case 'stance & camber':
+        return Icons.airline_seat_flat_angled_rounded;
+      case 'cyberpunk':
+      case 'cyberpunk neon':
+        return Icons.bolt_rounded;
       default:
         return Icons.auto_awesome_rounded;
     }
@@ -107,7 +141,7 @@ class StyleSelectionScreen extends StatelessWidget {
                           width: double.infinity,
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
-                              colors: _gradientForStyle(style.name),
+                              colors: _gradientForStyle(style.id),
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                             ),
@@ -117,7 +151,7 @@ class StyleSelectionScreen extends StatelessWidget {
                           child: Stack(
                             children: [
                               Center(
-                                child: Icon(_styleIcon(style.name), color: Colors.white, size: 40),
+                                child: Icon(_styleIcon(style.id), color: Colors.white, size: 40),
                               ),
                               if (isSelected)
                                 Positioned(
@@ -129,7 +163,7 @@ class StyleSelectionScreen extends StatelessWidget {
                                       color: Colors.white,
                                       shape: BoxShape.circle,
                                     ),
-                                    child: const Icon(Icons.check_rounded, color: TuneAITheme.primary, size: 18),
+                                    child: Icon(Icons.check_rounded, color: TuneAITheme.primary, size: 18),
                                   ),
                                 ),
                             ],
@@ -139,6 +173,8 @@ class StyleSelectionScreen extends StatelessWidget {
                       const SizedBox(height: 12),
                       Text(
                         l10n.maybeTranslate(style.name),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 16),
                       ),
                       const SizedBox(height: 4),
@@ -150,6 +186,8 @@ class StyleSelectionScreen extends StatelessWidget {
                         ),
                         child: Text(
                           tag,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.outfit(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,

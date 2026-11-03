@@ -106,7 +106,7 @@ class _PromptInputScreenState extends State<PromptInputScreen> {
                     children: _quickPromptsEn.map((prompt) {
                       return ActionChip(
                         backgroundColor: TuneAITheme.surface,
-                        side: const BorderSide(color: TuneAITheme.border),
+                        side: BorderSide(color: TuneAITheme.border),
                         label: Text(
                           l10n.maybeTranslate(prompt),
                           style: GoogleFonts.outfit(

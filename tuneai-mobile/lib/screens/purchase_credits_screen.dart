@@ -17,8 +17,11 @@ class PurchaseCreditsScreen extends StatefulWidget {
 
 class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
   CreditPackage? _selectedPackage;
-  String _paymentProvider = 'AppleInAppPurchase';
+  String _paymentProvider = 'Simulated';
   bool _isProcessing = false;
+  /// Stable for the in-flight attempt so double-taps / retries do not double-charge.
+  String? _inFlightIdempotencyKey;
+  String? _inFlightPackageId;
 
   @override
   void initState() {
@@ -39,16 +42,39 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
   Future<void> _handlePurchase() async {
     if (_selectedPackage == null) return;
 
+    final l10n = context.l10n;
+    if (_paymentProvider != 'Simulated') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.t('storeBillingNotLive')),
+          backgroundColor: TuneAITheme.warning,
+        ),
+      );
+      setState(() => _paymentProvider = 'Simulated');
+      return;
+    }
+
+    if (_inFlightIdempotencyKey == null || _inFlightPackageId != _selectedPackage!.id) {
+      _inFlightPackageId = _selectedPackage!.id;
+      _inFlightIdempotencyKey =
+          'IDEM-${_selectedPackage!.id}-${DateTime.now().microsecondsSinceEpoch}';
+    }
+
     setState(() => _isProcessing = true);
 
     final credits = context.read<CreditsProvider>();
-    final success = await credits.purchasePackage(_selectedPackage!, paymentProvider: _paymentProvider);
+    final success = await credits.purchasePackage(
+      _selectedPackage!,
+      paymentProvider: _paymentProvider,
+      idempotencyKey: _inFlightIdempotencyKey,
+    );
 
     if (mounted) {
       setState(() => _isProcessing = false);
-      final l10n = context.l10n;
 
       if (success) {
+        _inFlightIdempotencyKey = null;
+        _inFlightPackageId = null;
         context.read<AuthProvider>().updateCreditsLocally(credits.balance);
 
         showDialog(
@@ -131,21 +157,6 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
               child: Column(
                 children: [
                   RadioListTile<String>(
-                    value: 'AppleInAppPurchase',
-                    groupValue: _paymentProvider,
-                    activeColor: TuneAITheme.primary,
-                    title: Text(
-                      l10n.t('appStoreGooglePlay'),
-                      style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14),
-                    ),
-                    subtitle: Text(
-                      l10n.t('nativeStoreCheckout'),
-                      style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 11),
-                    ),
-                    onChanged: (v) => setState(() => _paymentProvider = v!),
-                  ),
-                  Divider(height: 1, color: TuneAITheme.border.withValues(alpha: 0.6)),
-                  RadioListTile<String>(
                     value: 'Simulated',
                     groupValue: _paymentProvider,
                     activeColor: TuneAITheme.primary,
@@ -158,6 +169,25 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
                       style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 11),
                     ),
                     onChanged: (v) => setState(() => _paymentProvider = v!),
+                  ),
+                  Divider(height: 1, color: TuneAITheme.border.withValues(alpha: 0.6)),
+                  RadioListTile<String>(
+                    value: 'AppleInAppPurchase',
+                    groupValue: _paymentProvider,
+                    activeColor: TuneAITheme.primary,
+                    title: Text(
+                      l10n.t('appStoreGooglePlay'),
+                      style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14),
+                    ),
+                    subtitle: Text(
+                      l10n.t('storeBillingComingSoon'),
+                      style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 11),
+                    ),
+                    onChanged: (_) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(l10n.t('storeBillingNotLive'))),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -213,9 +243,13 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        l10n.t('creditsCount', {'count': '${pkg.credits}'}),
-                        style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 16),
+                      Flexible(
+                        child: Text(
+                          l10n.t('creditsCount', {'count': '${pkg.credits}'}),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 16),
+                        ),
                       ),
                       if (pkg.isPopular) ...[
                         const SizedBox(width: 8),
@@ -241,6 +275,8 @@ class _PurchaseCreditsScreenState extends State<PurchaseCreditsScreen> {
                     const SizedBox(height: 2),
                     Text(
                       l10n.maybeTranslate(pkg.name),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12),
                     ),
                   ],

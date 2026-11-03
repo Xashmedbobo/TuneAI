@@ -130,13 +130,17 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
               padding: EdgeInsets.zero,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(19),
-                child: SizedBox(
-                  height: 240,
-                  width: double.infinity,
-                  child: AuthenticatedImage(
-                    imageUrl: imageUrl,
-                    fit: BoxFit.cover,
-                    fallbackLabel: l10n.t('fallbackConceptArt'),
+                child: AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: ColoredBox(
+                    color: TuneAITheme.surfaceMuted,
+                    child: AuthenticatedImage(
+                      imageUrl: imageUrl,
+                      fit: BoxFit.contain,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fallbackLabel: l10n.t('fallbackConceptArt'),
+                    ),
                   ),
                 ),
               ),
@@ -182,14 +186,13 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
             SectionTitle(title: l10n.t('shareToSection')),
             const SizedBox(height: 12),
             SoftCard(
-              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
+              padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _socialButton(l10n.t('instagram'), const Color(0xFFE4405F), Icons.camera_alt_outlined, () => _shareImage(apiService)),
-                  _socialButton(l10n.t('telegram'), const Color(0xFF0088CC), Icons.send_rounded, () => _shareImage(apiService)),
-                  _socialButton(l10n.t('whatsApp'), const Color(0xFF25D366), Icons.chat_rounded, () => _shareImage(apiService)),
-                  _socialButton(l10n.t('socialX'), TuneAITheme.textPrimary, Icons.tag_rounded, () => _shareImage(apiService)),
+                  Expanded(child: _socialButton(l10n.t('instagram'), const Color(0xFFE4405F), Icons.camera_alt_outlined, () => _shareImage(apiService))),
+                  Expanded(child: _socialButton(l10n.t('telegram'), const Color(0xFF0088CC), Icons.send_rounded, () => _shareImage(apiService))),
+                  Expanded(child: _socialButton(l10n.t('whatsApp'), const Color(0xFF25D366), Icons.chat_rounded, () => _shareImage(apiService))),
+                  Expanded(child: _socialButton(l10n.t('socialX'), TuneAITheme.textPrimary, Icons.tag_rounded, () => _shareImage(apiService))),
                 ],
               ),
             ),
@@ -244,7 +247,7 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: TuneAITheme.textTertiary),
+          Icon(Icons.chevron_right_rounded, color: TuneAITheme.textTertiary),
         ],
       ),
     );
@@ -266,7 +269,13 @@ class _SaveShareScreenState extends State<SaveShareScreen> {
             child: Icon(icon, color: color, size: 24),
           ),
           const SizedBox(height: 6),
-          Text(label, style: GoogleFonts.outfit(fontSize: 10, fontWeight: FontWeight.w600, color: TuneAITheme.textSecondary)),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.outfit(fontSize: 10, fontWeight: FontWeight.w600, color: TuneAITheme.textSecondary),
+          ),
         ],
       ),
     );

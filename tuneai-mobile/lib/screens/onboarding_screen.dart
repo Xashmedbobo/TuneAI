@@ -106,65 +106,76 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       onPageChanged: (i) => setState(() => _currentIndex = i),
                       itemBuilder: (context, index) {
                         final page = pages[index];
-                        return Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 220,
-                              height: 220,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: LinearGradient(
-                                  colors: [
-                                    TuneAITheme.primary,
-                                    TuneAITheme.primary.withValues(alpha: 0.75),
+                        return LayoutBuilder(
+                          builder: (context, constraints) {
+                            final short = constraints.maxHeight < 420;
+                            final circle = short ? 140.0 : 200.0;
+                            return SingleChildScrollView(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Container(
+                                      width: circle,
+                                      height: circle,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: LinearGradient(
+                                          colors: [
+                                            TuneAITheme.primary,
+                                            TuneAITheme.primary.withValues(alpha: 0.75),
+                                          ],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        ),
+                                        boxShadow: TuneAITheme.softShadow,
+                                      ),
+                                      child: Container(
+                                        margin: EdgeInsets.all(short ? 20 : 28),
+                                        decoration: const BoxDecoration(
+                                          color: Colors.white,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Icon(
+                                          page.icon,
+                                          size: short ? 48 : 64,
+                                          color: TuneAITheme.primary,
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(height: short ? 24 : 40),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                                      child: Text(
+                                        page.title,
+                                        textAlign: TextAlign.center,
+                                        style: GoogleFonts.outfit(
+                                          fontSize: short ? 22 : 26,
+                                          fontWeight: FontWeight.w800,
+                                          color: TuneAITheme.textPrimary,
+                                          height: 1.25,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      child: Text(
+                                        page.subtitle,
+                                        textAlign: TextAlign.center,
+                                        style: GoogleFonts.outfit(
+                                          fontSize: 14,
+                                          color: TuneAITheme.textSecondary,
+                                          height: 1.5,
+                                        ),
+                                      ),
+                                    ),
                                   ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                boxShadow: TuneAITheme.softShadow,
-                              ),
-                              child: Container(
-                                margin: const EdgeInsets.all(28),
-                                decoration: const BoxDecoration(
-                                  color: Colors.white,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  page.icon,
-                                  size: 72,
-                                  color: TuneAITheme.primary,
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 48),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              child: Text(
-                                page.title,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.outfit(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w800,
-                                  color: TuneAITheme.textPrimary,
-                                  height: 1.25,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
-                              child: Text(
-                                page.subtitle,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.outfit(
-                                  fontSize: 15,
-                                  color: TuneAITheme.textSecondary,
-                                  height: 1.5,
-                                ),
-                              ),
-                            ),
-                          ],
+                            );
+                          },
                         );
                       },
                     ),

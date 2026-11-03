@@ -31,7 +31,13 @@ class GeneratedResultScreen extends StatefulWidget {
 }
 
 class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
-  bool _isFavorite = false;
+  late bool _isFavorite;
+
+  @override
+  void initState() {
+    super.initState();
+    _isFavorite = widget.request.isImageFavorite(widget.imageId);
+  }
 
   void _openSaveShare() {
     Navigator.of(context).push(
@@ -66,14 +72,18 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
               padding: EdgeInsets.zero,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: SizedBox(
-                  height: 340,
-                  width: double.infinity,
-                  child: AuthenticatedImage(
-                    imageUrl: imageUrl,
-                    fit: BoxFit.cover,
-                    fallbackLabel: l10n.t('fallbackAiConceptRender'),
-                    fallbackIcon: Icons.auto_awesome_rounded,
+                child: AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: ColoredBox(
+                    color: TuneAITheme.surfaceMuted,
+                    child: AuthenticatedImage(
+                      imageUrl: imageUrl,
+                      fit: BoxFit.contain,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fallbackLabel: l10n.t('fallbackAiConceptRender'),
+                      fallbackIcon: Icons.auto_awesome_rounded,
+                    ),
                   ),
                 ),
               ),
@@ -164,20 +174,32 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton.icon(
+                        child: OutlinedButton(
                           onPressed: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(builder: (_) => const TuningOptionsScreen()),
                             );
                           },
-                          icon: const Icon(Icons.tune_rounded, size: 20),
-                          label: Text(l10n.t('editOptions')),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.tune_rounded, size: 18),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  l10n.t('editOptions'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                       if (widget.project.hasOriginalImage) ...[
                         const SizedBox(width: 10),
                         Expanded(
-                          child: OutlinedButton.icon(
+                          child: OutlinedButton(
                             onPressed: () {
                               Navigator.of(context).push(
                                 MaterialPageRoute(
@@ -188,8 +210,20 @@ class _GeneratedResultScreenState extends State<GeneratedResultScreen> {
                                 ),
                               );
                             },
-                            icon: const Icon(Icons.compare_arrows_rounded, size: 20),
-                            label: Text(l10n.t('beforeAfter')),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.compare_arrows_rounded, size: 18),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    l10n.t('beforeAfter'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -237,8 +271,10 @@ class _IconAction extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: GoogleFonts.outfit(
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: TuneAITheme.textSecondary,
               ),

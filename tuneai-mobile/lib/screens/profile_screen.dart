@@ -138,10 +138,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: () async {
               final deleted = await auth.deleteAccount();
               if (ctx.mounted) Navigator.of(ctx).pop();
-              if (deleted && context.mounted) {
+              if (!context.mounted) return;
+              if (deleted) {
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const AuthScreen()),
                   (route) => false,
+                );
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(auth.errorMessage ?? l10n.t('deleteAccountFailed')),
+                    backgroundColor: TuneAITheme.danger,
+                  ),
                 );
               }
             },
@@ -345,19 +353,25 @@ class _StatTile extends StatelessWidget {
         color: highlight ? TuneAITheme.primarySoft : TuneAITheme.surface,
         child: Column(
           children: [
-            Text(
-              value,
-              style: GoogleFonts.outfit(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: highlight ? TuneAITheme.primary : TuneAITheme.textPrimary,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: GoogleFonts.outfit(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: highlight ? TuneAITheme.primary : TuneAITheme.textPrimary,
+                ),
               ),
             ),
             const SizedBox(height: 4),
             Text(
               label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: GoogleFonts.outfit(
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: TuneAITheme.textSecondary,
               ),

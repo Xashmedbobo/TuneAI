@@ -136,17 +136,22 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
                           beforeLabel: beforeLabel,
                           afterLabel: afterLabel,
                         )
-                      : Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            AuthenticatedImage(
-                              key: ValueKey(_showAfter ? 'after_$generatedUrl' : 'before_$originalUrl'),
-                              imageUrl: _showAfter ? generatedUrl : originalUrl,
-                              fit: BoxFit.cover,
-                              fallbackLabel: _showAfter ? afterLabel : beforeLabel,
-                            ),
-                            _imageLabel(_showAfter ? afterLabel : beforeLabel),
-                          ],
+                      : ColoredBox(
+                          color: TuneAITheme.surfaceMuted,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              AuthenticatedImage(
+                                key: ValueKey(_showAfter ? 'after_$generatedUrl' : 'before_$originalUrl'),
+                                imageUrl: _showAfter ? generatedUrl : originalUrl,
+                                fit: BoxFit.contain,
+                                width: double.infinity,
+                                height: double.infinity,
+                                fallbackLabel: _showAfter ? afterLabel : beforeLabel,
+                              ),
+                              _imageLabel(_showAfter ? afterLabel : beforeLabel),
+                            ],
+                          ),
                         ),
                 ),
               ),
@@ -179,11 +184,13 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
     final selected = _mode == mode;
     return FilterChip(
       avatar: Icon(icon, size: 18, color: selected ? TuneAITheme.primary : TuneAITheme.textTertiary),
-      label: Text(label),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       selected: selected,
       onSelected: (_) => setState(() => _mode = mode),
       selectedColor: TuneAITheme.primarySoft,
       checkmarkColor: TuneAITheme.primary,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
       labelStyle: GoogleFonts.outfit(
         fontWeight: FontWeight.w600,
         color: selected ? TuneAITheme.primary : TuneAITheme.textSecondary,
@@ -196,11 +203,13 @@ class _BeforeAfterScreenState extends State<BeforeAfterScreen> {
     return Expanded(
       child: FilterChip(
         avatar: Icon(icon, size: 16, color: selected ? TuneAITheme.primary : TuneAITheme.textTertiary),
-        label: Text(label, style: GoogleFonts.outfit(fontSize: 12)),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.outfit(fontSize: 12)),
         selected: selected,
         onSelected: (_) => setState(() => _layout = layout),
         selectedColor: TuneAITheme.primarySoft,
         checkmarkColor: TuneAITheme.primary,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
       ),
     );
   }
@@ -257,78 +266,85 @@ class _SplitCompareView extends StatelessWidget {
         final extent = vertical ? constraints.maxHeight : constraints.maxWidth;
         final handlePos = split.clamp(0.08, 0.92) * extent;
 
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            AuthenticatedImage(
-              imageUrl: beforeUrl,
-              fit: BoxFit.cover,
-              fallbackLabel: beforeLabel,
-            ),
-            ClipRect(
-              clipper: _FractionClipper(fraction: split, vertical: vertical),
-              child: AuthenticatedImage(
-                imageUrl: afterUrl,
-                fit: BoxFit.cover,
-                fallbackLabel: afterLabel,
+        return ColoredBox(
+          color: TuneAITheme.surfaceMuted,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              AuthenticatedImage(
+                imageUrl: beforeUrl,
+                fit: BoxFit.contain,
+                width: double.infinity,
+                height: double.infinity,
+                fallbackLabel: beforeLabel,
               ),
-            ),
-            Positioned(
-              left: vertical ? 0 : handlePos - 1,
-              top: vertical ? handlePos - 1 : 0,
-              width: vertical ? constraints.maxWidth : 2,
-              height: vertical ? 2 : constraints.maxHeight,
-              child: Container(color: Colors.white),
-            ),
-            Positioned(
-              left: vertical ? constraints.maxWidth / 2 - 18 : handlePos - 18,
-              top: vertical ? handlePos - 18 : constraints.maxHeight / 2 - 18,
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: TuneAITheme.primary,
-                  shape: BoxShape.circle,
-                  boxShadow: TuneAITheme.softShadow,
-                  border: Border.all(color: Colors.white, width: 2),
-                ),
-                child: Icon(
-                  vertical ? Icons.unfold_more_rounded : Icons.unfold_more_rounded,
-                  color: Colors.white,
-                  size: 20,
+              ClipRect(
+                clipper: _FractionClipper(fraction: split, vertical: vertical),
+                child: AuthenticatedImage(
+                  imageUrl: afterUrl,
+                  fit: BoxFit.contain,
+                  width: double.infinity,
+                  height: double.infinity,
+                  fallbackLabel: afterLabel,
                 ),
               ),
-            ),
-            Positioned(
-              left: 12,
-              top: 12,
-              child: _pill(beforeLabel),
-            ),
-            Positioned(
-              right: 12,
-              top: 12,
-              child: _pill(afterLabel),
-            ),
-            GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onHorizontalDragUpdate: vertical
-                  ? null
-                  : (d) {
-                      final box = context.findRenderObject() as RenderBox?;
-                      if (box == null) return;
-                      final local = box.globalToLocal(d.globalPosition);
-                      onSplitChanged((local.dx / box.size.width).clamp(0.08, 0.92));
-                    },
-              onVerticalDragUpdate: vertical
-                  ? (d) {
-                      final box = context.findRenderObject() as RenderBox?;
-                      if (box == null) return;
-                      final local = box.globalToLocal(d.globalPosition);
-                      onSplitChanged((local.dy / box.size.height).clamp(0.08, 0.92));
-                    }
-                  : null,
-            ),
-          ],
+              Positioned(
+                left: vertical ? 0 : handlePos - 1,
+                top: vertical ? handlePos - 1 : 0,
+                width: vertical ? constraints.maxWidth : 2,
+                height: vertical ? 2 : constraints.maxHeight,
+                child: Container(color: Colors.white),
+              ),
+              Positioned(
+                left: vertical ? constraints.maxWidth / 2 - 18 : handlePos - 18,
+                top: vertical ? handlePos - 18 : constraints.maxHeight / 2 - 18,
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: TuneAITheme.primary,
+                    shape: BoxShape.circle,
+                    boxShadow: TuneAITheme.softShadow,
+                    border: Border.all(color: Colors.white, width: 2),
+                  ),
+                  child: Icon(
+                    vertical ? Icons.unfold_more_rounded : Icons.unfold_more_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 12,
+                top: 12,
+                child: _pill(beforeLabel),
+              ),
+              Positioned(
+                right: 12,
+                top: 12,
+                child: _pill(afterLabel),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onHorizontalDragUpdate: vertical
+                    ? null
+                    : (d) {
+                        final box = context.findRenderObject() as RenderBox?;
+                        if (box == null) return;
+                        final local = box.globalToLocal(d.globalPosition);
+                        onSplitChanged((local.dx / box.size.width).clamp(0.08, 0.92));
+                      },
+                onVerticalDragUpdate: vertical
+                    ? (d) {
+                        final box = context.findRenderObject() as RenderBox?;
+                        if (box == null) return;
+                        final local = box.globalToLocal(d.globalPosition);
+                        onSplitChanged((local.dy / box.size.height).clamp(0.08, 0.92));
+                      }
+                    : null,
+              ),
+            ],
+          ),
         );
       },
     );

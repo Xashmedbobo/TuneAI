@@ -75,11 +75,11 @@ class TuningStudioScreen extends StatelessWidget {
                           child: Stack(
                             children: [
                               SizedBox(
-                                height: 220,
+                                height: 200,
                                 width: double.infinity,
                                 child: project.hasOriginalImage
                                     ? AuthenticatedImage(
-                                        imageUrl: apiService.getProjectImageUrl(project.id),
+                                        imageUrl: apiService.getProjectImageThumbUrl(project.id),
                                         fit: BoxFit.cover,
                                         fallbackLabel: l10n.t('fallbackVehiclePreview'),
                                       )
@@ -98,7 +98,7 @@ class TuningStudioScreen extends StatelessWidget {
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Icon(Icons.check_circle_rounded, color: TuneAITheme.success, size: 16),
+                                        Icon(Icons.check_circle_rounded, color: TuneAITheme.success, size: 16),
                                         const SizedBox(width: 4),
                                         Text(
                                           l10n.t('photoReady'),
@@ -122,6 +122,8 @@ class TuningStudioScreen extends StatelessWidget {
                             children: [
                               Text(
                                 project.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.outfit(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w700,
@@ -131,6 +133,8 @@ class TuningStudioScreen extends StatelessWidget {
                               const SizedBox(height: 4),
                               Text(
                                 project.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.outfit(
                                   fontSize: 13,
                                   color: TuneAITheme.textSecondary,
@@ -215,7 +219,7 @@ class TuningStudioScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                        const Icon(Icons.chevron_right_rounded, color: TuneAITheme.textTertiary),
+                        Icon(Icons.chevron_right_rounded, color: TuneAITheme.textTertiary),
                       ],
                     ),
                   ),
@@ -301,7 +305,7 @@ class TuningStudioScreen extends StatelessWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.edit_note_rounded, color: TuneAITheme.primary, size: 28),
+                        Icon(Icons.edit_note_rounded, color: TuneAITheme.primary, size: 28),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
@@ -390,17 +394,43 @@ class _PhotoPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Container(
+    return Material(
       color: TuneAITheme.primarySoft,
-      child: EmptyState(
-        icon: Icons.directions_car_filled_rounded,
-        title: l10n.t('addYourCarPhoto'),
-        subtitle: l10n.t('addCarPhotoSubtitle'),
-        action: PrimaryButton(
-          label: l10n.t('choosePhoto'),
-          icon: Icons.add_a_photo_outlined,
-          expanded: false,
-          onPressed: onChoose,
+      child: InkWell(
+        onTap: onChoose,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.directions_car_filled_rounded, color: TuneAITheme.primary, size: 40),
+              const SizedBox(height: 8),
+              Text(
+                l10n.t('addYourCarPhoto'),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 15),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                l10n.t('addCarPhotoSubtitle'),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12, height: 1.3),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                l10n.t('choosePhoto'),
+                style: GoogleFonts.outfit(
+                  color: TuneAITheme.primary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

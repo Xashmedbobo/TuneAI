@@ -22,20 +22,24 @@ class GarageProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> fetchProjects() async {
+  Future<void> fetchProjects({bool includeArchived = true}) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      _projects = await _apiService.getProjects();
+      // Always load archived rows so garage Active/Archived tabs stay correct after refresh.
+      _projects = await _apiService.getProjects(includeArchived: includeArchived);
       if (_selectedProject != null) {
         final match = _projects.where((p) => p.id == _selectedProject!.id);
         if (match.isNotEmpty) {
           _selectedProject = match.first;
+        } else if (_selectedProject!.isArchived && !includeArchived) {
+          _selectedProject = _projects.isNotEmpty ? _projects.first : null;
         }
       } else if (_projects.isNotEmpty) {
-        _selectedProject = _projects.first;
+        final active = _projects.where((p) => !p.isArchived).toList();
+        _selectedProject = active.isNotEmpty ? active.first : _projects.first;
       }
     } catch (e) {
       _errorMessage = e.toString().replaceAll('Exception: ', '');

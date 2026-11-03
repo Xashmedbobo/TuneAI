@@ -9,6 +9,7 @@ import '../providers/garage_provider.dart';
 import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/authenticated_image.dart';
+import '../widgets/offline_banner.dart';
 import '../widgets/ui_kit.dart';
 import 'image_picker_screen.dart';
 import 'project_detail_screen.dart';
@@ -174,9 +175,12 @@ class _GarageScreenState extends State<GarageScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const OfflineBanner(),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: Row(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 FilterChip(
                   label: Text(l10n.t('activeCount', {'count': '$activeCount'})),
@@ -191,7 +195,6 @@ class _GarageScreenState extends State<GarageScreen> {
                     color: !_showArchived ? TuneAITheme.primary : TuneAITheme.textSecondary,
                   ),
                 ),
-                const SizedBox(width: 8),
                 FilterChip(
                   label: Text(l10n.t('archivedCount', {'count': '$archivedCount'})),
                   selected: _showArchived,
@@ -253,7 +256,7 @@ class _GarageScreenState extends State<GarageScreen> {
                                 crossAxisCount: 2,
                                 crossAxisSpacing: 14,
                                 mainAxisSpacing: 14,
-                                childAspectRatio: 0.72,
+                                childAspectRatio: 0.68,
                               ),
                               itemCount: filteredProjects.length + (!_showArchived ? 1 : 0),
                               itemBuilder: (context, index) {
@@ -337,7 +340,7 @@ class _GarageProjectCard extends StatelessWidget {
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
                   child: project.hasOriginalImage
                       ? AuthenticatedImage(
-                          imageUrl: apiService.getProjectImageUrl(project.id),
+                          imageUrl: apiService.getProjectImageThumbUrl(project.id),
                           fit: BoxFit.cover,
                           fallbackLabel: l10n.t('fallbackLabelVehicle'),
                         )
@@ -479,9 +482,15 @@ class _AddNewCarCard extends StatelessWidget {
                 child: const Icon(Icons.add_rounded, color: TuneAITheme.primary, size: 28),
               ),
               const SizedBox(height: 12),
-              Text(
-                l10n.t('addNewCar'),
-                style: GoogleFonts.outfit(fontWeight: FontWeight.w700, color: TuneAITheme.primary),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  l10n.t('addNewCar'),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.outfit(fontWeight: FontWeight.w700, color: TuneAITheme.primary),
+                ),
               ),
             ],
           ),

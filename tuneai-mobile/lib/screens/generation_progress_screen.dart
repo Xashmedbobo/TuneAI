@@ -34,10 +34,14 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
   @override
   void initState() {
     super.initState();
-    _startGeneration();
+    // Defer past the first frame so setState / notifyListeners are never called during build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _startGeneration();
+    });
   }
 
   Future<void> _startGeneration() async {
+    if (!mounted) return;
     final tuning = context.read<TuningProvider>();
     setState(() {
       _stepIndex = 0;
@@ -129,88 +133,100 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
   }
 
   Widget _buildProgress(TuningProvider tuning, AppLocalizations l10n) {
-    return Column(
-      children: [
-        const Spacer(),
-        SizedBox(
-          width: 160,
-          height: 160,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox(
-                width: 160,
-                height: 160,
-                child: CircularProgressIndicator(
-                  value: _displayProgress,
-                  strokeWidth: 8,
-                  backgroundColor: TuneAITheme.primarySoft,
-                  color: TuneAITheme.primary,
-                ),
-              ),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.directions_car_filled_rounded,
-                    size: 36,
-                    color: TuneAITheme.primary.withValues(alpha: 0.85),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Column(
+              children: [
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: 140,
+                  height: 140,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      SizedBox(
+                        width: 140,
+                        height: 140,
+                        child: CircularProgressIndicator(
+                          value: _displayProgress,
+                          strokeWidth: 8,
+                          backgroundColor: TuneAITheme.primarySoft,
+                          color: TuneAITheme.primary,
+                        ),
+                      ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.directions_car_filled_rounded,
+                            size: 32,
+                            color: TuneAITheme.primary.withValues(alpha: 0.85),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            l10n.t('percentComplete', {'percent': '$_percent'}),
+                            style: GoogleFonts.outfit(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: TuneAITheme.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    l10n.t('percentComplete', {'percent': '$_percent'}),
-                    style: GoogleFonts.outfit(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: TuneAITheme.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 28),
-        Text(
-          l10n.t('tuningProjectTitle', {'title': widget.project.title}),
-          textAlign: TextAlign.center,
-          style: GoogleFonts.outfit(fontSize: 20, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          tuning.selectedStyle != null
-              ? l10n.maybeTranslate(tuning.selectedStyle!.name)
-              : l10n.t('aiCustomTuning'),
-          style: GoogleFonts.outfit(
-            color: TuneAITheme.primary,
-            fontWeight: FontWeight.w600,
-            fontSize: 14,
-          ),
-        ),
-        const SizedBox(height: 32),
-        SoftCard(
-          child: Column(
-            children: [
-              for (var i = 0; i < _steps.length; i++) ...[
-                if (i > 0) const SizedBox(height: 14),
-                _StepRow(
-                  step: _steps[i],
-                  state: i < _stepIndex
-                      ? _StepState.done
-                      : i == _stepIndex
-                          ? _StepState.active
-                          : _StepState.pending,
                 ),
+                const SizedBox(height: 24),
+                Text(
+                  l10n.t('tuningProjectTitle', {'title': widget.project.title}),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  tuning.selectedStyle != null
+                      ? l10n.maybeTranslate(tuning.selectedStyle!.name)
+                      : l10n.t('aiCustomTuning'),
+                  style: GoogleFonts.outfit(
+                    color: TuneAITheme.primary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SoftCard(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < _steps.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 14),
+                        _StepRow(
+                          step: _steps[i],
+                          state: i < _stepIndex
+                              ? _StepState.done
+                              : i == _stepIndex
+                                  ? _StepState.active
+                                  : _StepState.pending,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  l10n.t('usuallyUnderAMinute'),
+                  style: GoogleFonts.outfit(color: TuneAITheme.textTertiary, fontSize: 13),
+                ),
+                const SizedBox(height: 12),
               ],
-            ],
+            ),
           ),
-        ),
-        const Spacer(flex: 2),
-        Text(
-          l10n.t('usuallyUnderAMinute'),
-          style: GoogleFonts.outfit(color: TuneAITheme.textTertiary, fontSize: 13),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -218,69 +234,79 @@ class _GenerationProgressScreenState extends State<GenerationProgressScreen> {
     final errorText = tuning.errorMessage != null
         ? l10n.maybeTranslate(tuning.errorMessage!)
         : l10n.t('errorDuringAiProcessing');
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Container(
-          width: 96,
-          height: 96,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: TuneAITheme.danger.withValues(alpha: 0.1),
-            border: Border.all(color: TuneAITheme.danger.withValues(alpha: 0.5)),
-          ),
-          child: const Icon(Icons.error_outline_rounded, size: 44, color: TuneAITheme.danger),
-        ),
-        const SizedBox(height: 24),
-        Text(
-          l10n.t('somethingWentWrong'),
-          style: GoogleFonts.outfit(fontSize: 22, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          errorText,
-          textAlign: TextAlign.center,
-          style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 14, height: 1.45),
-        ),
-        if ((tuning.errorMessage ?? '').toLowerCase().contains('refund')) ...[
-          const SizedBox(height: 16),
-          SoftCard(
-            color: TuneAITheme.warning.withValues(alpha: 0.08),
-            child: Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.replay_rounded, color: TuneAITheme.warning, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    l10n.t('creditsRefundedForAttempt'),
-                    style: GoogleFonts.outfit(
-                      color: TuneAITheme.warning,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                Container(
+                  width: 88,
+                  height: 88,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: TuneAITheme.danger.withValues(alpha: 0.1),
+                    border: Border.all(color: TuneAITheme.danger.withValues(alpha: 0.5)),
+                  ),
+                  child: Icon(Icons.error_outline_rounded, size: 40, color: TuneAITheme.danger),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  l10n.t('somethingWentWrong'),
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.outfit(fontSize: 20, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  errorText,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 14, height: 1.45),
+                ),
+                if ((tuning.errorMessage ?? '').toLowerCase().contains('refund')) ...[
+                  const SizedBox(height: 16),
+                  SoftCard(
+                    color: TuneAITheme.warning.withValues(alpha: 0.08),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.replay_rounded, color: TuneAITheme.warning, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            l10n.t('creditsRefundedForAttempt'),
+                            style: GoogleFonts.outfit(
+                              color: TuneAITheme.warning,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                ],
+                const SizedBox(height: 28),
+                PrimaryButton(
+                  label: l10n.t('backToStudio'),
+                  onPressed: () {
+                    context.read<TuningProvider>().resetTuningStudio();
+                    Navigator.of(context).pop();
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () async {
+                    context.read<TuningProvider>().resetTuningStudio();
+                    await _startGeneration();
+                  },
+                  child: Text(l10n.retry, style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
                 ),
               ],
             ),
           ),
-        ],
-        const SizedBox(height: 32),
-        PrimaryButton(
-          label: l10n.t('backToStudio'),
-          onPressed: () {
-            context.read<TuningProvider>().resetTuningStudio();
-            Navigator.of(context).pop();
-          },
-        ),
-        const SizedBox(height: 12),
-        TextButton(
-          onPressed: () async {
-            context.read<TuningProvider>().resetTuningStudio();
-            await _startGeneration();
-          },
-          child: Text(l10n.retry, style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
-        ),
-      ],
+        );
+      },
     );
   }
 }

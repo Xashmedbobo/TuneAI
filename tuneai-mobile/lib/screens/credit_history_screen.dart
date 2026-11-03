@@ -67,7 +67,7 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.bolt_rounded, color: TuneAITheme.primary, size: 36),
+                      Icon(Icons.bolt_rounded, color: TuneAITheme.primary, size: 36),
                       const SizedBox(width: 6),
                       Text(
                         '${credits.balance}',
@@ -144,6 +144,8 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
                             children: [
                               Text(
                                 l10n.maybeTranslate(txn.description),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.outfit(fontWeight: FontWeight.w600, fontSize: 14),
                               ),
                               const SizedBox(height: 4),
@@ -152,6 +154,8 @@ class _CreditHistoryScreenState extends State<CreditHistoryScreen> {
                                   'transactionType': l10n.maybeTranslate(txn.transactionType),
                                   'dateTime': _formatDate(txn.createdAtUtc.toLocal()),
                                 }),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 11),
                               ),
                             ],

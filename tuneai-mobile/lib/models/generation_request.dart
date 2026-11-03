@@ -15,6 +15,7 @@ class GenerationRequest {
   final DateTime createdAtUtc;
   final DateTime? completedAtUtc;
   final List<String> generatedImageIds;
+  final List<String> favoriteImageIds;
 
   GenerationRequest({
     required this.id,
@@ -33,6 +34,7 @@ class GenerationRequest {
     required this.createdAtUtc,
     this.completedAtUtc,
     this.generatedImageIds = const [],
+    this.favoriteImageIds = const [],
   });
 
   factory GenerationRequest.fromJson(Map<String, dynamic> json) {
@@ -58,8 +60,14 @@ class GenerationRequest {
               ?.map((e) => e.toString())
               .toList() ??
           [],
+      favoriteImageIds: (json['favoriteImageIds'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          [],
     );
   }
+
+  bool isImageFavorite(String imageId) => favoriteImageIds.contains(imageId);
 
   bool get isCompleted => status.toLowerCase() == 'completed';
   bool get isFailed => status.toLowerCase() == 'failed';

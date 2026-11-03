@@ -37,7 +37,9 @@ class _AuthenticatedImageState extends State<AuthenticatedImage> {
   @override
   void initState() {
     super.initState();
-    _resolveToken();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _resolveToken();
+    });
   }
 
   Future<void> _resolveToken() async {
@@ -139,7 +141,7 @@ class _AuthenticatedImageState extends State<AuthenticatedImage> {
             Text(
               widget.fallbackLabel,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: TuneAITheme.textSecondary, fontSize: 12),
+              style: TextStyle(color: TuneAITheme.textSecondary, fontSize: 12),
             ),
             const SizedBox(height: 8),
             InkWell(

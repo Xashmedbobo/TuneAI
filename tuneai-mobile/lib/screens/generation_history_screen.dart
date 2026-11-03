@@ -9,6 +9,7 @@ import '../providers/garage_provider.dart';
 import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/authenticated_image.dart';
+import '../widgets/offline_banner.dart';
 import '../widgets/ui_kit.dart';
 import 'generated_result_screen.dart';
 
@@ -68,11 +69,27 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
       appBar: AppBar(
         title: Text(l10n.t('generationHistory'), style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
       ),
-      body: RefreshIndicator(
+      body: Column(
+        children: [
+          const OfflineBanner(),
+          Expanded(
+            child: RefreshIndicator(
         color: TuneAITheme.primary,
         onRefresh: () => tuning.fetchHistory(),
         child: tuning.isLoadingHistory
             ? const Center(child: CircularProgressIndicator())
+            : tuning.historyError != null && tuning.history.isEmpty
+                ? EmptyState(
+                    icon: Icons.cloud_off_rounded,
+                    title: l10n.t('couldNotLoadHistory'),
+                    subtitle: tuning.historyError!,
+                    action: PrimaryButton(
+                      label: l10n.t('retry'),
+                      icon: Icons.refresh_rounded,
+                      expanded: false,
+                      onPressed: () => tuning.fetchHistory(),
+                    ),
+                  )
             : tuning.history.isEmpty
                 ? EmptyState(
                     icon: Icons.history_rounded,
@@ -100,6 +117,9 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
                       return _buildHistoryRow(l10n, item, project, apiService);
                     },
                   ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -148,7 +168,7 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
               color: TuneAITheme.surfaceMuted,
               child: hasImage
                   ? AuthenticatedImage(
-                      imageUrl: apiService.getGeneratedImageUrl(imageId!),
+                      imageUrl: apiService.getGeneratedImageThumbUrl(imageId!),
                       fit: BoxFit.cover,
                       width: 64,
                       height: 64,
@@ -200,7 +220,7 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.bolt_rounded, size: 14, color: TuneAITheme.primary),
+                Icon(Icons.bolt_rounded, size: 14, color: TuneAITheme.primary),
                 const SizedBox(width: 2),
                 Text(
                   '${item.creditsCost}',
@@ -214,7 +234,7 @@ class _GenerationHistoryScreenState extends State<GenerationHistoryScreen> {
             ),
           ),
           const SizedBox(width: 4),
-          const Icon(Icons.chevron_right_rounded, color: TuneAITheme.textTertiary),
+          Icon(Icons.chevron_right_rounded, color: TuneAITheme.textTertiary),
         ],
       ),
     );

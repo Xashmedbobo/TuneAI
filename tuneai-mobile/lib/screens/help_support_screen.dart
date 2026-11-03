@@ -96,7 +96,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
             onChanged: (v) => setState(() => _query = v),
             decoration: InputDecoration(
               hintText: l10n.t('searchHelpArticles'),
-              prefixIcon: const Icon(Icons.search_rounded, color: TuneAITheme.primary),
+              prefixIcon: Icon(Icons.search_rounded, color: TuneAITheme.primary),
             ),
           ),
           const SizedBox(height: 20),
@@ -158,7 +158,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                     ],
                   ),
                 ),
-                const Icon(Icons.content_copy_rounded, color: TuneAITheme.textTertiary, size: 20),
+                Icon(Icons.content_copy_rounded, color: TuneAITheme.textTertiary, size: 20),
               ],
             ),
           ),

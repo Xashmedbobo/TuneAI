@@ -56,14 +56,21 @@ class PrimaryButton extends StatelessWidget {
             child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
           )
         : Row(
-            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
             children: [
               if (icon != null) ...[
                 Icon(icon, size: 20),
                 const SizedBox(width: 8),
               ],
-              Text(label),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              ),
             ],
           );
 
@@ -136,6 +143,8 @@ class SectionTitle extends StatelessWidget {
         Expanded(
           child: Text(
             title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: GoogleFonts.outfit(
               fontSize: 18,
               fontWeight: FontWeight.w700,
@@ -146,7 +155,11 @@ class SectionTitle extends StatelessWidget {
         if (actionLabel != null && onAction != null)
           TextButton(
             onPressed: onAction,
-            child: Text(actionLabel!),
+            child: Text(
+              actionLabel!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
       ],
     );
@@ -175,12 +188,17 @@ class CreditPill extends StatelessWidget {
           children: [
             const Icon(Icons.bolt_rounded, color: TuneAITheme.primary, size: 18),
             const SizedBox(width: 4),
-            Text(
-              context.l10n.t('creditsPill', {'count': '$credits'}),
-              style: GoogleFonts.outfit(
-                color: TuneAITheme.primary,
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 96),
+              child: Text(
+                context.l10n.t('creditsPill', {'count': '$credits'}),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.outfit(
+                  color: TuneAITheme.primary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
               ),
             ),
           ],
@@ -206,40 +224,71 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: const BoxDecoration(
-                color: TuneAITheme.primarySoft,
-                shape: BoxShape.circle,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bounded = constraints.maxHeight.isFinite;
+        final tight = bounded && constraints.maxHeight < 260;
+        final iconSize = tight ? 48.0 : 72.0;
+        final pad = tight ? 12.0 : 32.0;
+        final content = Padding(
+          padding: EdgeInsets.all(pad),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: iconSize,
+                height: iconSize,
+                decoration: BoxDecoration(
+                  color: TuneAITheme.primarySoft,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: TuneAITheme.primary, size: iconSize * 0.47),
               ),
-              child: Icon(icon, color: TuneAITheme.primary, size: 34),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, height: 1.4),
-            ),
-            if (action != null) ...[
-              const SizedBox(height: 20),
-              action!,
+              SizedBox(height: tight ? 10 : 16),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.outfit(
+                  fontSize: tight ? 15 : 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              SizedBox(height: tight ? 4 : 8),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                maxLines: tight ? 3 : 6,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.outfit(
+                  color: TuneAITheme.textSecondary,
+                  height: 1.4,
+                  fontSize: tight ? 12 : 14,
+                ),
+              ),
+              if (action != null) ...[
+                SizedBox(height: tight ? 12 : 20),
+                action!,
+              ],
             ],
-          ],
-        ),
-      ),
+          ),
+        );
+
+        if (!bounded) {
+          return Center(child: content);
+        }
+
+        return Center(
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - pad * 2).clamp(0, double.infinity),
+              ),
+              child: content,
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -271,7 +320,7 @@ class TuneBottomNav extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 68,
+          height: 64,
           child: Row(
             children: [
               _navItem(0, Icons.home_rounded, l10n.t('bottomNavHome')),
@@ -281,14 +330,14 @@ class TuneBottomNav extends StatelessWidget {
                   child: GestureDetector(
                     onTap: () => onTap(2),
                     child: Container(
-                      width: 56,
-                      height: 56,
+                      width: 52,
+                      height: 52,
                       decoration: BoxDecoration(
                         color: TuneAITheme.primary,
                         shape: BoxShape.circle,
                         boxShadow: TuneAITheme.softShadow,
                       ),
-                      child: const Icon(Icons.add, color: Colors.white, size: 28),
+                      child: const Icon(Icons.add, color: Colors.white, size: 26),
                     ),
                   ),
                 ),
@@ -307,24 +356,30 @@ class TuneBottomNav extends StatelessWidget {
     return Expanded(
       child: InkWell(
         onTap: () => onTap(index),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              color: selected ? TuneAITheme.primary : TuneAITheme.textTertiary,
-              size: 24,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: GoogleFonts.outfit(
-                fontSize: 11,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
                 color: selected ? TuneAITheme.primary : TuneAITheme.textTertiary,
+                size: 22,
               ),
-            ),
-          ],
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.outfit(
+                  fontSize: 10,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? TuneAITheme.primary : TuneAITheme.textTertiary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -367,6 +422,8 @@ class GradientHeroBanner extends StatelessWidget {
               children: [
                 Text(
                   title,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.outfit(
                     color: Colors.white,
                     fontSize: 22,
@@ -377,6 +434,8 @@ class GradientHeroBanner extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   subtitle,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.outfit(
                     color: Colors.white.withValues(alpha: 0.9),
                     fontSize: 13,
@@ -434,6 +493,8 @@ class MenuTile extends StatelessWidget {
         ),
         title: Text(
           title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: GoogleFonts.outfit(
             fontWeight: FontWeight.w600,
             color: titleColor ?? TuneAITheme.textPrimary,
@@ -441,8 +502,13 @@ class MenuTile extends StatelessWidget {
         ),
         subtitle: subtitle == null
             ? null
-            : Text(subtitle!, style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12)),
-        trailing: trailing ?? const Icon(Icons.chevron_right_rounded, color: TuneAITheme.textTertiary),
+            : Text(
+                subtitle!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 12),
+              ),
+        trailing: trailing ?? Icon(Icons.chevron_right_rounded, color: TuneAITheme.textTertiary),
       ),
     );
   }

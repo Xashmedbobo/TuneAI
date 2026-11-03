@@ -20,6 +20,7 @@ class TuningProvider extends ChangeNotifier {
   String? _errorMessage;
   List<GenerationRequest> _history = [];
   bool _isLoadingHistory = false;
+  String? _historyError;
 
   TuningProvider(this._apiService) {
     _loadStyles();
@@ -34,6 +35,7 @@ class TuningProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   List<GenerationRequest> get history => _history;
   bool get isLoadingHistory => _isLoadingHistory;
+  String? get historyError => _historyError;
 
   Future<void> _loadStyles() async {
     try {
@@ -87,16 +89,26 @@ class TuningProvider extends ChangeNotifier {
 
     try {
       final targetPartsString = _selectedParts.isEmpty ? null : _selectedParts.join(', ');
-      final request = await _apiService.generateTuning(
+      var request = await _apiService.generateTuning(
         carProjectId: project.id,
         prompt: _customPrompt.isEmpty
             ? 'Aggressive aerodynamic package, lowered stance, custom forged wheels, and clean studio reflections.'
             : _customPrompt,
-        style: _selectedStyle!.name,
+        // Prefer stable style id so backend PromptEnhancement lookup matches.
+        style: _selectedStyle!.id,
         targetParts: targetPartsString,
       );
 
       _currentRequest = request;
+
+      // Async API returns Processing/Pending — poll until terminal state.
+      if (request.isProcessing) {
+        _state = TuningState.polling;
+        notifyListeners();
+        request = await _pollUntilComplete(request.id);
+        _currentRequest = request;
+      }
+
       if (!request.isCompleted || request.generatedImageIds.isEmpty) {
         _errorMessage = request.errorMessage?.isNotEmpty == true
             ? request.errorMessage!
@@ -118,6 +130,40 @@ class TuningProvider extends ChangeNotifier {
     }
   }
 
+  Future<GenerationRequest> _pollUntilComplete(String requestId) async {
+    const maxAttempts = 90; // ~3 minutes at 2s interval
+    const interval = Duration(seconds: 2);
+
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      await Future.delayed(interval);
+      final latest = await _apiService.getTuningRequest(requestId);
+      _currentRequest = latest;
+      notifyListeners();
+
+      if (latest.isCompleted || latest.isFailed) {
+        return latest;
+      }
+    }
+
+    return GenerationRequest(
+      id: requestId,
+      carProjectId: _currentRequest?.carProjectId ?? '',
+      userId: _currentRequest?.userId ?? '',
+      prompt: _currentRequest?.prompt ?? '',
+      style: _currentRequest?.style ?? '',
+      targetParts: _currentRequest?.targetParts,
+      resolution: _currentRequest?.resolution ?? '1024x1024',
+      requestMode: _currentRequest?.requestMode ?? 'ImageToImageEdit',
+      status: 'Failed',
+      openAiModel: _currentRequest?.openAiModel ?? '',
+      errorCode: 'CLIENT_POLL_TIMEOUT',
+      errorMessage: 'Timed out waiting for the server to finish generation.',
+      creditsCost: _currentRequest?.creditsCost ?? 1,
+      createdAtUtc: _currentRequest?.createdAtUtc ?? DateTime.now(),
+      completedAtUtc: DateTime.now(),
+    );
+  }
+
   void markGenerationIncomplete(String message) {
     _errorMessage = message;
     _state = TuningState.failed;
@@ -126,11 +172,13 @@ class TuningProvider extends ChangeNotifier {
 
   Future<void> fetchHistory() async {
     _isLoadingHistory = true;
+    _historyError = null;
     notifyListeners();
 
     try {
       _history = await _apiService.getTuningHistory();
-    } catch (_) {
+    } catch (e) {
+      _historyError = e.toString().replaceAll('Exception: ', '');
     } finally {
       _isLoadingHistory = false;
       notifyListeners();
@@ -139,9 +187,50 @@ class TuningProvider extends ChangeNotifier {
 
   Future<bool> toggleFavorite(String imageId) async {
     try {
-      return await _apiService.toggleFavorite(imageId);
+      final isFavorite = await _apiService.toggleFavorite(imageId);
+      _syncFavoriteLocally(imageId, isFavorite);
+      notifyListeners();
+      return isFavorite;
     } catch (_) {
       return false;
     }
+  }
+
+  void _syncFavoriteLocally(String imageId, bool isFavorite) {
+    GenerationRequest patch(GenerationRequest r) {
+      final favs = List<String>.from(r.favoriteImageIds);
+      if (isFavorite) {
+        if (!favs.contains(imageId)) favs.add(imageId);
+      } else {
+        favs.remove(imageId);
+      }
+      return GenerationRequest(
+        id: r.id,
+        carProjectId: r.carProjectId,
+        userId: r.userId,
+        prompt: r.prompt,
+        style: r.style,
+        targetParts: r.targetParts,
+        resolution: r.resolution,
+        requestMode: r.requestMode,
+        status: r.status,
+        openAiModel: r.openAiModel,
+        errorCode: r.errorCode,
+        errorMessage: r.errorMessage,
+        creditsCost: r.creditsCost,
+        createdAtUtc: r.createdAtUtc,
+        completedAtUtc: r.completedAtUtc,
+        generatedImageIds: r.generatedImageIds,
+        favoriteImageIds: favs,
+      );
+    }
+
+    if (_currentRequest != null) {
+      _currentRequest = patch(_currentRequest!);
+    }
+    _history = _history.map((r) {
+      if (r.generatedImageIds.contains(imageId)) return patch(r);
+      return r;
+    }).toList();
   }
 }

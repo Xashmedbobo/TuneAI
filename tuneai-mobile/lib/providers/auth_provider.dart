@@ -1,7 +1,20 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import '../core/constants.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
+
+String _pushPlatform() {
+  if (kIsWeb) return 'web';
+  switch (defaultTargetPlatform) {
+    case TargetPlatform.android:
+      return 'android';
+    case TargetPlatform.iOS:
+      return 'ios';
+    default:
+      return 'unknown';
+  }
+}
 
 enum AuthStatus { uninitialized, authenticated, unauthenticated, loading }
 
@@ -28,8 +41,15 @@ class AuthProvider extends ChangeNotifier {
   Future<void> _initialize() async {
     try {
       final customUrl = await AuthStorage.getCustomApiBaseUrl();
-      if (customUrl != null && customUrl.isNotEmpty) {
+      // Physical USB devices cannot reach the old emulator-only host 10.0.2.2.
+      if (customUrl != null && customUrl.contains('10.0.2.2')) {
+        final usbUrl = TuneAIConstants.defaultUsbAndroidApiBaseUrl;
+        _apiService.updateBaseUrl(usbUrl);
+        await AuthStorage.setCustomApiBaseUrl(usbUrl);
+      } else if (customUrl != null && customUrl.isNotEmpty) {
         _apiService.updateBaseUrl(customUrl);
+      } else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        _apiService.updateBaseUrl(TuneAIConstants.defaultUsbAndroidApiBaseUrl);
       }
 
       final token = await AuthStorage.getAccessToken();
@@ -46,6 +66,7 @@ class AuthProvider extends ChangeNotifier {
           _currentUser = freshProfile;
           await AuthStorage.saveUser(freshProfile);
           notifyListeners();
+          await _registerPushDeviceQuietly();
         } catch (_) {
           // Access token may be expired — attempt refresh once.
           final refreshed = await _apiService.refreshSession();
@@ -94,6 +115,7 @@ class AuthProvider extends ChangeNotifier {
       _currentUser = user;
       _status = AuthStatus.authenticated;
       notifyListeners();
+      await _registerPushDeviceQuietly();
       return true;
     } catch (e) {
       _errorMessage = e.toString().replaceAll('Exception: ', '');
@@ -124,6 +146,7 @@ class AuthProvider extends ChangeNotifier {
       _currentUser = user;
       _status = AuthStatus.authenticated;
       notifyListeners();
+      await _registerPushDeviceQuietly();
       return true;
     } catch (e) {
       _errorMessage = e.toString().replaceAll('Exception: ', '');
@@ -131,6 +154,13 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  Future<void> _registerPushDeviceQuietly() async {
+    try {
+      final token = await AuthStorage.getOrCreatePushDeviceToken();
+      await _apiService.registerPushDeviceToken(token, platform: _pushPlatform());
+    } catch (_) {}
   }
 
   Future<bool> updateProfile({String? displayName, String? currentPassword, String? newPassword}) async {
@@ -161,6 +191,12 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> logout() async {
     try {
+      final pushToken = await AuthStorage.getPushDeviceToken();
+      if (pushToken != null) {
+        await _apiService.unregisterPushDeviceToken(pushToken);
+      }
+    } catch (_) {}
+    try {
       await _apiService.logout();
     } catch (_) {}
     await AuthStorage.clearAuthData();
@@ -171,13 +207,16 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<bool> deleteAccount() async {
+    _errorMessage = null;
     try {
       final success = await _apiService.deleteAccount();
       if (success) {
         await logout();
       }
       return success;
-    } catch (_) {
+    } catch (e) {
+      _errorMessage = e.toString().replaceAll('Exception: ', '');
+      notifyListeners();
       return false;
     }
   }

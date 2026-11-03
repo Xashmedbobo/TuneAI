@@ -4,13 +4,16 @@ import 'package:provider/provider.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
 import '../models/car_project.dart';
+import '../models/tuning_style.dart';
 import '../providers/auth_provider.dart';
 import '../providers/credits_provider.dart';
 import '../providers/garage_provider.dart';
 import '../providers/notifications_provider.dart';
+import '../providers/tuning_provider.dart';
 import '../services/api_service.dart';
 import '../l10n/app_localizations.dart';
 import '../widgets/authenticated_image.dart';
+import '../widgets/offline_banner.dart';
 import '../widgets/ui_kit.dart';
 import 'garage_screen.dart';
 import 'generation_history_screen.dart';
@@ -190,8 +193,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: TuneAITheme.background,
-      body: SafeArea(
-        child: RefreshIndicator(
+      body: OfflineAwareBody(
+        child: SafeArea(
+          top: false,
+          child: RefreshIndicator(
           color: TuneAITheme.primary,
           onRefresh: () async {
             await Future.wait([
@@ -230,21 +235,25 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                   ),
-                  CreditPill(
-                    credits: creditBalance,
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const PurchaseCreditsScreen()),
-                      );
-                    },
+                  Flexible(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: CreditPill(
+                        credits: creditBalance,
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const PurchaseCreditsScreen()),
+                          );
+                        },
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 4),
                   IconButton(
                     onPressed: () => _showNotificationsModal(context, notifications),
                     icon: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        const Icon(Icons.notifications_none_rounded, color: TuneAITheme.textPrimary),
+                        Icon(Icons.notifications_none_rounded, color: TuneAITheme.textPrimary),
                         if (notifications.unreadCount > 0)
                           Positioned(
                             right: -2,
@@ -315,22 +324,44 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 28),
               SectionTitle(title: l10n.t('popularStyles')),
               const SizedBox(height: 12),
-              SizedBox(
-                height: 118,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: 4,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  itemBuilder: (context, index) {
-                    final style = TuneAIConstants.styleCatalog[index];
-                    final styleL10n = context.l10n;
-                    return _StyleCard(
-                      name: styleL10n.maybeTranslate(style['name']!),
-                      tag: styleL10n.maybeTranslate(style['tag']!),
-                      onTap: () => _openTuningStudio(garage),
-                    );
-                  },
-                ),
+              Consumer<TuningProvider>(
+                builder: (context, tuning, _) {
+                  final popular = tuning.styles.isNotEmpty
+                      ? tuning.styles.take(4).toList()
+                      : TuneAIConstants.styleCatalog
+                          .take(4)
+                          .map(
+                            (e) => TuningStyle(
+                              id: e['id']!,
+                              name: e['name']!,
+                              description: e['desc'] ?? '',
+                              category: e['tag'] ?? '',
+                              promptEnhancement: e['desc'] ?? '',
+                            ),
+                          )
+                          .toList();
+                  return SizedBox(
+                    height: 118,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: popular.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 12),
+                      itemBuilder: (context, index) {
+                        final style = popular[index];
+                        final styleL10n = context.l10n;
+                        final tag = style.category.isNotEmpty ? style.category : 'Custom';
+                        return _StyleCard(
+                          name: styleL10n.maybeTranslate(style.name),
+                          tag: styleL10n.maybeTranslate(tag),
+                          onTap: () {
+                            tuning.setStyle(style);
+                            _openTuningStudio(garage);
+                          },
+                        );
+                      },
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 28),
               SectionTitle(
@@ -380,6 +411,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     )),
             ],
           ),
+        ),
         ),
       ),
       bottomNavigationBar: TuneBottomNav(
@@ -515,6 +547,8 @@ class _QuickTile extends StatelessWidget {
           Expanded(
             child: Text(
               label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 15),
             ),
           ),
@@ -552,6 +586,8 @@ class _StyleCard extends StatelessWidget {
               ),
               child: Text(
                 name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.outfit(
                   color: TuneAITheme.primary,
                   fontWeight: FontWeight.w800,
@@ -605,7 +641,7 @@ class _ActiveVehicleCard extends StatelessWidget {
               height: 64,
               child: project.hasOriginalImage
                   ? AuthenticatedImage(
-                      imageUrl: apiService.getProjectImageUrl(project.id),
+                      imageUrl: apiService.getProjectImageThumbUrl(project.id),
                       fit: BoxFit.cover,
                       fallbackLabel: l10n.t('fallbackLabelCar'),
                     )
@@ -622,11 +658,15 @@ class _ActiveVehicleCard extends StatelessWidget {
               children: [
                 Text(
                   project.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.outfit(fontWeight: FontWeight.w700, fontSize: 16),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   project.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.outfit(color: TuneAITheme.textSecondary, fontSize: 13),
                 ),
               ],

@@ -5,6 +5,7 @@ import '../core/constants.dart';
 import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/locale_provider.dart';
+import '../providers/theme_provider.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
 import '../widgets/ui_kit.dart';
@@ -45,7 +46,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _localizedHealth(AppLocalizations l10n) {
     switch (_healthStatusKey) {
       case 'healthy':
-        return l10n.t('statusConnectedHealthy');
+        return l10n.t('statusConnectedHealthy', {
+          'detail': _healthError.isEmpty ? 'OK' : _healthError,
+        });
+      case 'degraded':
+        return l10n.t('statusDegraded', {'detail': _healthError});
       case 'onlineEmpty':
         return l10n.t('statusOnlineStylesEmpty');
       case 'unreachable':
@@ -78,10 +83,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _checkServerHealth() async {
     setState(() => _isChecking = true);
     try {
-      final res = await context.read<ApiService>().getTuningStyles();
+      final detail = await context.read<ApiService>().getHealthDetail();
+      if (detail == null) {
+        setState(() {
+          _healthStatusKey = 'unreachable';
+          _healthError = 'No response from /api/health';
+          _isChecking = false;
+        });
+        return;
+      }
+
+      final status = (detail['status'] as String?) ?? 'Unknown';
+      final checks = detail['checks'] as Map<String, dynamic>?;
+      final db = checks?['database'] as Map<String, dynamic>?;
+      final openAi = checks?['openAi'] as Map<String, dynamic>?;
+      final dbStatus = db?['status']?.toString() ?? '?';
+      final openAiStatus = openAi?['status']?.toString() ?? '?';
+      final summary = 'DB: $dbStatus · OpenAI: $openAiStatus';
+
       setState(() {
-        _healthStatusKey = res.isNotEmpty ? 'healthy' : 'onlineEmpty';
-        _healthError = '';
+        if (status.toLowerCase() == 'healthy') {
+          _healthStatusKey = 'healthy';
+          _healthError = summary;
+        } else {
+          _healthStatusKey = 'degraded';
+          _healthError = summary;
+        }
         _isChecking = false;
       });
     } catch (e) {
@@ -102,9 +129,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _checkForUpdates() {
     final l10n = context.l10n;
+    // Store update channel not wired yet — show honest local build status.
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(l10n.t('appUpToDate', {'appName': TuneAIConstants.appName})),
+        content: Text(l10n.t('updatesNotConfigured', {'appName': TuneAIConstants.appName})),
       ),
     );
   }
@@ -113,6 +141,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final localeProvider = context.watch<LocaleProvider>();
+    final themeProvider = context.watch<ThemeProvider>();
     final healthy = _healthStatusKey == 'healthy' || _healthStatusKey == 'onlineEmpty';
     final healthText = _localizedHealth(l10n);
 
@@ -123,6 +152,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          SectionTitle(title: l10n.t('appearance')),
+          const SizedBox(height: 8),
+          SoftCard(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Column(
+              children: [
+                _ThemeModeTile(
+                  label: l10n.t('themeSystem'),
+                  selected: themeProvider.mode == ThemeMode.system,
+                  onTap: () => themeProvider.setMode(ThemeMode.system),
+                ),
+                _ThemeModeTile(
+                  label: l10n.t('themeLight'),
+                  selected: themeProvider.mode == ThemeMode.light,
+                  onTap: () => themeProvider.setMode(ThemeMode.light),
+                ),
+                _ThemeModeTile(
+                  label: l10n.t('themeDark'),
+                  selected: themeProvider.mode == ThemeMode.dark,
+                  onTap: () => themeProvider.setMode(ThemeMode.dark),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
           SectionTitle(title: l10n.t('language')),
           const SizedBox(height: 8),
           Text(
@@ -164,7 +218,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   controller: _apiController,
                   decoration: InputDecoration(
                     labelText: l10n.t('apiBaseUrl'),
-                    prefixIcon: const Icon(Icons.dns_outlined, color: TuneAITheme.primary),
+                    prefixIcon: Icon(Icons.dns_outlined, color: TuneAITheme.primary),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -177,12 +231,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onPressed: () => setState(() => _apiController.text = TuneAIConstants.defaultLocalApiBaseUrl),
                     ),
                     ActionChip(
+                      label: Text(l10n.t('presetUsbAndroid')),
+                      onPressed: () => setState(
+                        () => _apiController.text = TuneAIConstants.defaultUsbAndroidApiBaseUrl,
+                      ),
+                    ),
+                    ActionChip(
                       label: Text(l10n.t('presetAndroidEmulator')),
-                      onPressed: () => setState(() => _apiController.text = TuneAIConstants.defaultAndroidApiBaseUrl),
+                      onPressed: () => setState(
+                        () => _apiController.text = TuneAIConstants.defaultAndroidEmulatorApiBaseUrl,
+                      ),
                     ),
                     ActionChip(
                       label: Text(l10n.t('presetPhysicalDeviceLan')),
-                      onPressed: () => setState(() => _apiController.text = 'http://192.168.1.10:5000/api'),
+                      onPressed: () => setState(
+                        () => _apiController.text = TuneAIConstants.exampleLanApiBaseUrl,
+                      ),
                     ),
                   ],
                 ),
@@ -195,24 +259,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: OutlinedButton(
                         onPressed: _isChecking ? null : _checkServerHealth,
-                        icon: _isChecking
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.network_check_rounded, size: 18),
-                        label: Text(l10n.t('testConnection')),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            _isChecking
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.network_check_rounded, size: 18),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                l10n.t('testConnection'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: ElevatedButton.icon(
+                      child: ElevatedButton(
                         onPressed: _saveCustomUrl,
-                        icon: const Icon(Icons.save_outlined, size: 18),
-                        label: Text(l10n.save),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.save_outlined, size: 18),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                l10n.save,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -309,8 +397,31 @@ class _LanguageTile extends StatelessWidget {
       onTap: onTap,
       title: Text(label, style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
       trailing: selected
-          ? const Icon(Icons.check_circle_rounded, color: TuneAITheme.primary)
-          : const Icon(Icons.circle_outlined, color: TuneAITheme.textTertiary),
+          ? Icon(Icons.check_circle_rounded, color: TuneAITheme.primary)
+          : Icon(Icons.circle_outlined, color: TuneAITheme.textTertiary),
+    );
+  }
+}
+
+class _ThemeModeTile extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ThemeModeTile({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      onTap: onTap,
+      title: Text(label, style: GoogleFonts.outfit(fontWeight: FontWeight.w600)),
+      trailing: selected
+          ? Icon(Icons.check_circle_rounded, color: TuneAITheme.primary)
+          : Icon(Icons.circle_outlined, color: TuneAITheme.textTertiary),
     );
   }
 }
