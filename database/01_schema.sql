@@ -25,6 +25,8 @@ BEGIN
         IsActive BIT NOT NULL CONSTRAINT DF_Users_IsActive DEFAULT 1,
         RefreshToken NVARCHAR(256) NULL,
         RefreshTokenExpiryUtc DATETIME2(7) NULL,
+        PasswordResetTokenHash NVARCHAR(128) NULL,
+        PasswordResetTokenExpiryUtc DATETIME2(7) NULL,
         CreatedAtUtc DATETIME2(7) NOT NULL CONSTRAINT DF_Users_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
         UpdatedAtUtc DATETIME2(7) NOT NULL CONSTRAINT DF_Users_UpdatedAtUtc DEFAULT SYSUTCDATETIME(),
 
@@ -46,7 +48,8 @@ BEGIN
         Make NVARCHAR(100) NOT NULL,
         Model NVARCHAR(100) NOT NULL,
         Year INT NULL,
-        OriginalImageData VARBINARY(MAX) NULL, -- High-res vehicle image in SQL Server
+        OriginalImageData VARBINARY(MAX) NULL, -- High-res vehicle image in SQL Server (Sql provider)
+        OriginalImageBlobKey NVARCHAR(512) NULL, -- External key when MediaStorage Provider = FileSystem/S3
         OriginalImageContentType NVARCHAR(100) NULL,
         OriginalImageSizeBytes BIGINT NULL,
         Notes NVARCHAR(MAX) NULL,
@@ -99,7 +102,8 @@ BEGIN
         Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_GeneratedImages_Id DEFAULT NEWSEQUENTIALID(),
         GenerationRequestId UNIQUEIDENTIFIER NOT NULL,
         CarProjectId UNIQUEIDENTIFIER NOT NULL,
-        ImageData VARBINARY(MAX) NOT NULL, -- Stored binary payload in SQL Server
+        ImageData VARBINARY(MAX) NOT NULL, -- Inline payload (Sql provider); empty when BlobKey set
+        BlobKey NVARCHAR(512) NULL, -- External key when MediaStorage Provider = FileSystem/S3
         ContentType NVARCHAR(100) NOT NULL CONSTRAINT DF_GeneratedImages_ContentType DEFAULT 'image/png',
         SizeBytes BIGINT NOT NULL,
         Width INT NOT NULL CONSTRAINT DF_GeneratedImages_Width DEFAULT 1024,
@@ -201,7 +205,26 @@ BEGIN
 END
 GO
 
--- 8. AuditLogs Table (Administrative & Security Operation Trail)
+-- 8. PushDevices (FCM / APNs tokens)
+IF OBJECT_ID(N'dbo.PushDevices', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.PushDevices (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_PushDevices_Id DEFAULT NEWSEQUENTIALID(),
+        UserId UNIQUEIDENTIFIER NOT NULL,
+        DeviceToken NVARCHAR(512) NOT NULL,
+        Platform NVARCHAR(20) NOT NULL CONSTRAINT DF_PushDevices_Platform DEFAULT N'unknown',
+        CreatedAtUtc DATETIME2(7) NOT NULL CONSTRAINT DF_PushDevices_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
+        LastSeenAtUtc DATETIME2(7) NOT NULL CONSTRAINT DF_PushDevices_LastSeenAtUtc DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_PushDevices PRIMARY KEY CLUSTERED (Id ASC),
+        CONSTRAINT FK_PushDevices_Users FOREIGN KEY (UserId) REFERENCES dbo.Users(Id) ON DELETE CASCADE,
+        CONSTRAINT UQ_PushDevices_DeviceToken UNIQUE NONCLUSTERED (DeviceToken ASC)
+    );
+    CREATE NONCLUSTERED INDEX IX_PushDevices_UserId ON dbo.PushDevices (UserId ASC);
+END
+GO
+
+-- 9. AuditLogs Table (Administrative & Security Operation Trail)
 IF OBJECT_ID(N'dbo.AuditLogs', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.AuditLogs (

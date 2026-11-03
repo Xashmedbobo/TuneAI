@@ -1,0 +1,23 @@
+-- TuneAI: push device tokens for FCM/APNs (scaffold)
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+GO
+
+IF OBJECT_ID(N'dbo.PushDevices', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.PushDevices (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_PushDevices_Id DEFAULT NEWSEQUENTIALID(),
+        UserId UNIQUEIDENTIFIER NOT NULL,
+        DeviceToken NVARCHAR(512) NOT NULL,
+        Platform NVARCHAR(20) NOT NULL CONSTRAINT DF_PushDevices_Platform DEFAULT N'unknown',
+        CreatedAtUtc DATETIME2(7) NOT NULL CONSTRAINT DF_PushDevices_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
+        LastSeenAtUtc DATETIME2(7) NOT NULL CONSTRAINT DF_PushDevices_LastSeenAtUtc DEFAULT SYSUTCDATETIME(),
+
+        CONSTRAINT PK_PushDevices PRIMARY KEY CLUSTERED (Id ASC),
+        CONSTRAINT FK_PushDevices_Users FOREIGN KEY (UserId) REFERENCES dbo.Users(Id) ON DELETE CASCADE,
+        CONSTRAINT UQ_PushDevices_DeviceToken UNIQUE NONCLUSTERED (DeviceToken ASC)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_PushDevices_UserId ON dbo.PushDevices (UserId ASC);
+END
+GO

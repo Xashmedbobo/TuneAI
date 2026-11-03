@@ -29,7 +29,12 @@ sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 02_indexes_and_constraints.sql
 
 # 3. Optional sample test data (LOCAL DEVELOPMENT ONLY)
 sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 03_seed_data.sql
+
+# 4. Replace 1x1 GIF placeholders with real example car JPEGs
+powershell -ExecutionPolicy Bypass -File .\seed_example_images.ps1
 ```
+
+Example images live in `TuneAI.Backend/Assets/Examples/` and `tuneai-mobile/assets/examples/` (sedan, coupe, hatchback, SUV, muscle + tuned mock).
 
 ### SQL Server cascade-path note
 
