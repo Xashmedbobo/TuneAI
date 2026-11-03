@@ -74,5 +74,10 @@
 	<string>TuneAI saves AI-generated tuning concepts to your photo library.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Microphone access may be requested by the camera plugin; TuneAI does not record audio.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>
