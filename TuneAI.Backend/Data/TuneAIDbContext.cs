@@ -16,6 +16,7 @@ public class TuneAIDbContext : DbContext
     public DbSet<CreditTransaction> CreditTransactions => Set<CreditTransaction>();
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -35,6 +36,7 @@ public class TuneAIDbContext : DbContext
             entity.Property(e => e.AvailableCredits).HasDefaultValue(10);
             entity.Property(e => e.IsActive).HasDefaultValue(true);
             entity.Property(e => e.RefreshToken).HasMaxLength(256);
+            entity.Property(e => e.PasswordResetTokenHash).HasMaxLength(128);
             entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
             entity.Property(e => e.UpdatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
         });
@@ -49,6 +51,7 @@ public class TuneAIDbContext : DbContext
             entity.Property(e => e.Model).HasMaxLength(100).IsRequired();
             entity.Property(e => e.OriginalImageContentType).HasMaxLength(100);
             entity.Property(e => e.OriginalImageData).HasColumnType("varbinary(max)");
+            entity.Property(e => e.OriginalImageBlobKey).HasMaxLength(512);
             entity.Property(e => e.IsArchived).HasDefaultValue(false);
             entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
             entity.Property(e => e.UpdatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
@@ -98,6 +101,7 @@ public class TuneAIDbContext : DbContext
             entity.ToTable("GeneratedImages");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.ImageData).HasColumnType("varbinary(max)").IsRequired();
+            entity.Property(e => e.BlobKey).HasMaxLength(512);
             entity.Property(e => e.ContentType).HasMaxLength(100).HasDefaultValue("image/png");
             entity.Property(e => e.Width).HasDefaultValue(1024);
             entity.Property(e => e.Height).HasDefaultValue(1024);
@@ -190,6 +194,24 @@ public class TuneAIDbContext : DbContext
                   .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(e => new { e.UserId, e.IsRead, e.CreatedAtUtc });
+        });
+
+        // PushDevices
+        modelBuilder.Entity<PushDevice>(entity =>
+        {
+            entity.ToTable("PushDevices");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.DeviceToken).HasMaxLength(512).IsRequired();
+            entity.Property(e => e.Platform).HasMaxLength(20).HasDefaultValue("unknown").IsRequired();
+            entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
+            entity.Property(e => e.LastSeenAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
+            entity.HasIndex(e => e.DeviceToken).IsUnique();
+            entity.HasIndex(e => e.UserId);
+
+            entity.HasOne(e => e.User)
+                  .WithMany()
+                  .HasForeignKey(e => e.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
         });
 
         // AuditLogs

@@ -12,10 +12,14 @@ namespace TuneAI.Backend.Controllers;
 public class NotificationsController : ControllerBase
 {
     private readonly INotificationService _notificationService;
+    private readonly IPushNotificationService _pushNotificationService;
 
-    public NotificationsController(INotificationService notificationService)
+    public NotificationsController(
+        INotificationService notificationService,
+        IPushNotificationService pushNotificationService)
     {
         _notificationService = notificationService;
+        _pushNotificationService = pushNotificationService;
     }
 
     [HttpGet]
@@ -44,6 +48,37 @@ public class NotificationsController : ControllerBase
             return NotFound(new { message = "Notification not found." });
         }
         return Ok(new { message = "Marked as read." });
+    }
+
+    [HttpPost("device-token")]
+    public async Task<IActionResult> RegisterDeviceToken(
+        [FromBody] RegisterPushDeviceDto dto,
+        CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        try
+        {
+            await _pushNotificationService.RegisterDeviceAsync(
+                userId,
+                dto.DeviceToken,
+                dto.Platform ?? "unknown",
+                ct);
+            return Ok(new { message = "Device token registered." });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [HttpDelete("device-token")]
+    public async Task<IActionResult> UnregisterDeviceToken(
+        [FromQuery] string deviceToken,
+        CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        await _pushNotificationService.UnregisterDeviceAsync(userId, deviceToken ?? string.Empty, ct);
+        return Ok(new { message = "Device token removed." });
     }
 
     private Guid GetCurrentUserId()
