@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TuneAI Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Login -->
+    <section id="view-login" class="login-shell hidden">
+      <div class="login-card">
+        <div class="brand">
+          <span class="brand-mark">T</span>
+          <div>
+            <h1>TuneAI Admin</h1>
+            <p>Operations console</p>
+          </div>
+        </div>
+        <form id="login-form">
+          <label>
+            Email
+            <input id="login-email" type="email" autocomplete="username" required placeholder="admin@…" />
+          </label>
+          <label>
+            Password
+            <input id="login-password" type="password" autocomplete="current-password" required />
+          </label>
+          <p id="login-error" class="error" hidden></p>
+          <button type="submit" class="btn primary full" id="login-submit">Sign in</button>
+        </form>
+        <p class="hint">Uses the same Admin JWT as <code>/api/admin</code>. Role must be Admin.</p>
+      </div>
+    </section>
+
+    <!-- Dashboard -->
+    <section id="view-app" class="app-shell hidden">
+      <aside class="sidebar">
+        <div class="brand compact">
+          <span class="brand-mark">T</span>
+          <strong>TuneAI</strong>
+        </div>
+        <nav>
+          <button type="button" class="nav-item active" data-tab="overview">Overview</button>
+          <button type="button" class="nav-item" data-tab="users">Users</button>
+        </nav>
+        <div class="sidebar-foot">
+          <div id="admin-chip" class="admin-chip">—</div>
+          <button type="button" class="btn ghost full" id="logout-btn">Sign out</button>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <h2 id="page-title">Overview</h2>
+          <button type="button" class="btn secondary" id="refresh-btn">Refresh</button>
+        </header>
+
+        <div id="tab-overview" class="tab">
+          <div id="analytics-grid" class="stat-grid"></div>
+          <div class="panel">
+            <h3>Popular styles</h3>
+            <div id="styles-list" class="styles-list"></div>
+          </div>
+        </div>
+
+        <div id="tab-users" class="tab hidden">
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Users</h3>
+              <div class="pager">
+                <button type="button" class="btn secondary" id="users-prev">Prev</button>
+                <span id="users-page-label">Page 1</span>
+                <button type="button" class="btn secondary" id="users-next">Next</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Role</th>
+                    <th>Credits</th>
+                    <th>Projects</th>
+                    <th>Gens</th>
+                    <th>Status</th>
+                    <th>Joined</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="users-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <p id="global-error" class="error banner" hidden></p>
+      </main>
+    </section>
+  </div>
+
+  <!-- Credits modal -->
+  <dialog id="credits-dialog">
+    <form method="dialog" id="credits-form" class="dialog-card">
+      <h3>Adjust credits</h3>
+      <p id="credits-user-label" class="muted"></p>
+      <label>
+        Adjustment (+/−)
+        <input id="credits-amount" type="number" required />
+      </label>
+      <label>
+        Reason
+        <input id="credits-reason" type="text" required maxlength="200" placeholder="Support adjustment" />
+      </label>
+      <p id="credits-error" class="error" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" id="credits-cancel">Cancel</button>
+        <button type="submit" class="btn primary">Apply</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
