@@ -34,7 +34,28 @@ This guide details how to configure, run, and test the complete TuneAI multi-pla
 
    # Run Seed Data (Local Development ONLY - creates dev@tuneai.local)
    sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 03_seed_data.sql
+
+   # Password-reset columns (safe if 01_schema already includes them)
+   sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 05_password_reset.sql
+
+   # Push device tokens table
+   sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 06_push_devices.sql
+
+   # Optional FileSystem/S3 media keys (safe if 01_schema already includes them)
+   sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 07_media_blob_keys.sql
    ```
+
+### Media storage
+Default `MediaStorage:Provider` is **Sql** (images in `VARBINARY`). To store binaries on disk instead:
+
+```json
+"MediaStorage": {
+  "Provider": "FileSystem",
+  "RootPath": "App_Data/media"
+}
+```
+
+Relative `RootPath` resolves under the API content root. Apply `07_media_blob_keys.sql` (or a fresh `01_schema.sql`) before switching.
 
 ### Initial Administrator Bootstrap
 Production environments start with **zero** hardcoded administrative accounts. Configure `AdminSetup:SetupSecret` (user-secrets / environment / Key Vault) before calling bootstrap. In non-Development environments an empty SetupSecret disables the endpoint entirely.
@@ -48,14 +69,17 @@ curl -X POST "http://localhost:5000/api/auth/setup-admin" `
 > [!IMPORTANT]
 > This endpoint is only active when zero administrators exist. Once the first administrator is created, this endpoint permanently locks to prevent unauthorized privilege escalation.
 
+After creating an Admin, open the **web admin console** at `http://127.0.0.1:5000/admin/` (same host as the API). Sign in with the Admin email/password.
+
 Optional additive indexes (purchase replay + refund dedupe), safe to re-run:
 ```powershell
 sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 04_unique_purchase_and_refund_indexes.sql
 ```
 
 Local Development Seed Account:
-- **Local Dev Tuner**: `dev@tuneai.local` / `Admin123!` (Offline development account for testing garage UI)
+- **Local Dev Tuner**: `dev@tuneai.local` / `Admin123!` (Role **User** — garage/tuning QA only, not Admin)
 - Without an OpenAI API key, Development uses a local mock image (`OpenAI:UseLocalMockWhenApiKeyMissing`) so generate/credit flows still work end-to-end.
+- Password reset: mobile **Forgot password?** uses `/api/auth/forgot-password`; in Development the API returns `developmentResetToken` for local QA. Set `Email:Enabled` + SMTP fields to send real mail; otherwise delivery is logged only.
 
 ---
 
@@ -93,6 +117,12 @@ Defaults:
    dotnet user-secrets set "Jwt:Secret" "TuneAI-Production-Grade-Super-Secret-Key-Must-Be-32-Bytes-Long"
    dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=(localdb)\mssqllocaldb;Database=TuneAIDb;Trusted_Connection=True;TrustServerCertificate=True"
    ```
+   With `OpenAI:ApiKey` set, Development uses **real OpenAI** image generation (mock only applies when the key is missing).
+
+### Production security (CORS / rate limit / JWT)
+- **JWT**: `Jwt:Secret` is empty in base `appsettings.json`. Development falls back to `appsettings.Development.json`; Production **must** set `Jwt__Secret` (env) / user-secrets / Key Vault (≥32 chars). Startup refuses the committed Development default outside Development.
+- **CORS**: Development allows any origin. Production uses `Cors:AllowedOrigins` only (empty = no browser cross-origin). Native mobile apps are unaffected.
+- **Rate limiting**: Global IP limit plus named policies — `auth` (login/register/refresh) and `generate` (AI tuning). Tune via `RateLimiting` in appsettings. HTTP 429 on abuse.
 
 3. Build and execute automated unit/integration tests:
    ```powershell
@@ -105,7 +135,8 @@ Defaults:
    cd TuneAI.Backend
    dotnet run
    ```
-   API Swagger endpoint: `http://localhost:5000/swagger`
+   API Swagger: `http://localhost:5000/swagger` · Admin UI: `http://localhost:5000/admin/`  
+   Generation is **async** (`202 Accepted`); the mobile app polls request status. Health: `GET /api/health`.
 
 ---
 
@@ -156,10 +187,16 @@ Defaults:
 
 ## 5. Troubleshooting & FAQ
 
-### 1. Android Emulator cannot connect to localhost (`Connection refused`)
-The Android emulator runs in its own virtual network. To reach the host machine API:
-- Ensure the API Base URL is set to `http://10.0.2.2:5000/api` (this is configured automatically by default in `TuneAIConstants.defaultAndroidApiBaseUrl`).
-- If using a physical Android device over USB, run: `adb reverse tcp:5000 tcp:5000` so `localhost:5000` resolves to your development machine.
+### 1. Android cannot login/register (`Connection refused` / timeout)
+Physical USB devices and emulators need the host API reachable from the phone:
+
+1. Start the backend (`.\run-local.ps1` or `dotnet run --launch-profile http` in `TuneAI.Backend`).
+2. Forward the port (script does this automatically):
+   ```powershell
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" reverse tcp:5000 tcp:5000
+   ```
+3. Use API base URL `http://127.0.0.1:5000/api` (Android default). Debug builds show a **Server connection** panel on the login screen with USB / emulator / LAN presets.
+4. Emulator-only without reverse can still use `http://10.0.2.2:5000/api`. Wi‑Fi (no USB) needs your PC LAN IP, e.g. `http://192.168.0.24:5000/api`.
 
 ### 2. SQL Server LocalDB connection errors
 - Verify that LocalDB instance is running: `sqllocaldb start mssqllocaldb`.

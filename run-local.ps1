@@ -1,12 +1,38 @@
-# TuneAI local stack helper
+﻿# TuneAI local stack helper
 # Usage:
 #   .\run-local.ps1            # ensure DB + start backend
 #   .\run-local.ps1 -App       # also launch Flutter (windows if available)
+#   .\run-local.ps1 -App -FlutterDevice android   # USB/emulator + adb reverse
 
 param(
     [switch]$App,
     [string]$FlutterDevice = "windows"
 )
+
+function Get-AdbPath {
+    $candidates = @(
+        "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe",
+        "$env:ANDROID_HOME\platform-tools\adb.exe",
+        "$env:ANDROID_SDK_ROOT\platform-tools\adb.exe"
+    )
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) { return $c }
+    }
+    $fromPath = Get-Command adb -ErrorAction SilentlyContinue
+    if ($fromPath) { return $fromPath.Source }
+    return $null
+}
+
+function Ensure-AdbReverse {
+    $adb = Get-AdbPath
+    if (-not $adb) {
+        Write-Host "==> adb not found — skip USB port reverse (install Android platform-tools)." -ForegroundColor Yellow
+        return
+    }
+    Write-Host "==> adb reverse tcp:5000 tcp:5000 (USB Android -> host API)..." -ForegroundColor Cyan
+    & $adb reverse tcp:5000 tcp:5000 | Out-Null
+    & $adb reverse --list
+}
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -30,6 +56,8 @@ Write-Host "==> Dev login: dev@tuneai.local / Admin123!" -ForegroundColor Yellow
 Write-Host "==> API: http://127.0.0.1:5000/swagger" -ForegroundColor Yellow
 Write-Host "==> Starting backend (Development, local AI mock if no OpenAI key)..." -ForegroundColor Cyan
 
+Ensure-AdbReverse
+
 $backend = Start-Process -FilePath "dotnet" -ArgumentList @(
     "run",
     "--project", "$root\TuneAI.Backend\TuneAI.Backend.csproj",
@@ -45,7 +73,9 @@ try {
 }
 
 if ($App) {
+    Ensure-AdbReverse
     Write-Host "==> Launching Flutter ($FlutterDevice)..." -ForegroundColor Cyan
+    Write-Host "==> Android USB API URL: http://127.0.0.1:5000/api (via adb reverse)" -ForegroundColor Yellow
     Push-Location "$root\tuneai-mobile"
     flutter pub get
     flutter run -d $FlutterDevice
@@ -54,6 +84,6 @@ if ($App) {
     Write-Host ""
     Write-Host "Backend PID: $($backend.Id)" -ForegroundColor Green
     Write-Host "Mobile: cd tuneai-mobile; flutter run -d windows"
-    Write-Host "Android emulator: API default is http://10.0.2.2:5000/api"
+    Write-Host "Android USB/emulator: API default is http://127.0.0.1:5000/api (requires adb reverse)"
     Write-Host "Press Ctrl+C in backend window to stop, or: Stop-Process -Id $($backend.Id)"
 }
