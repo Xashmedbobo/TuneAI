@@ -193,7 +193,7 @@ public class CreditService : ICreditService
     {
         if (amount <= 0) return true;
 
-        // Prevent duplicate refunds for same request (app-level; unique filtered index recommended in SQL)
+        // Prevent duplicate refunds for same request (app-level; unique filtered index in SQL)
         if (generationRequestId.HasValue)
         {
             var alreadyRefunded = await _dbContext.CreditTransactions
@@ -215,14 +215,7 @@ public class CreditService : ICreditService
 
         if (!isInMemory)
         {
-            var rowsAffected = await _dbContext.Users
-                .Where(u => u.Id == userId)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(u => u.AvailableCredits, u => u.AvailableCredits + amount)
-                    .SetProperty(u => u.UpdatedAtUtc, DateTime.UtcNow), ct);
-
-            if (rowsAffected == 0) return false;
-
+            // Insert ledger first so the unique refund index wins races before balance is touched.
             _dbContext.CreditTransactions.Add(new CreditTransaction
             {
                 UserId = userId,
@@ -233,7 +226,31 @@ public class CreditService : ICreditService
                 CreatedAtUtc = DateTime.UtcNow
             });
 
-            await _dbContext.SaveChangesAsync(ct);
+            try
+            {
+                await _dbContext.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (generationRequestId.HasValue)
+            {
+                _logger.LogWarning(ex,
+                    "Duplicate refund insert for generation {RequestId}; treating as already refunded.",
+                    generationRequestId);
+                _dbContext.ChangeTracker.Clear();
+                return true;
+            }
+
+            var rowsAffected = await _dbContext.Users
+                .Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(u => u.AvailableCredits, u => u.AvailableCredits + amount)
+                    .SetProperty(u => u.UpdatedAtUtc, DateTime.UtcNow), ct);
+
+            if (rowsAffected == 0)
+            {
+                _logger.LogError("Refund ledger saved for user {UserId} but user row was missing when applying balance.", userId);
+                return false;
+            }
+
             return true;
         }
 
@@ -258,6 +275,27 @@ public class CreditService : ICreditService
             amount, userId, user.AvailableCredits);
 
         return true;
+    }
+
+    public async Task<bool> RefundGenerationIfDebitedAsync(
+        Guid userId,
+        int amount,
+        Guid generationRequestId,
+        string description,
+        CancellationToken ct = default)
+    {
+        if (amount <= 0) return true;
+
+        var wasDeducted = await _dbContext.CreditTransactions.AnyAsync(
+            t => t.GenerationRequestId == generationRequestId && t.TransactionType == "GenerationUsage",
+            ct);
+
+        if (!wasDeducted)
+        {
+            return false;
+        }
+
+        return await RefundCreditsAtomicAsync(userId, amount, description, generationRequestId, ct);
     }
 
     public List<CreditPackageDto> GetAvailablePackages()
@@ -316,9 +354,12 @@ public class CreditService : ICreditService
             }
         }
 
-        var idempotencyKey = string.IsNullOrWhiteSpace(dto.IdempotencyKey)
-            ? $"IDEM-{userId}-{dto.PackageId}-{DateTime.UtcNow.Ticks}"
-            : dto.IdempotencyKey.Trim();
+        if (string.IsNullOrWhiteSpace(dto.IdempotencyKey))
+        {
+            throw new ArgumentException("IdempotencyKey is required to prevent duplicate credit delivery.");
+        }
+
+        var idempotencyKey = dto.IdempotencyKey.Trim();
 
         // Idempotency check: prevent duplicate credit delivery
         var existingPurchase = await _dbContext.Purchases
@@ -326,6 +367,15 @@ public class CreditService : ICreditService
 
         if (existingPurchase != null)
         {
+            if (existingPurchase.UserId != userId)
+            {
+                _logger.LogWarning(
+                    "Idempotency key {Key} already belongs to another user. Rejecting for {UserId}.",
+                    idempotencyKey,
+                    userId);
+                throw new InvalidOperationException("This purchase idempotency key was already used by another account.");
+            }
+
             _logger.LogInformation("Duplicate purchase request detected with idempotency key: {Key}", idempotencyKey);
             var currentUser = await _dbContext.Users.FirstAsync(u => u.Id == userId, ct);
             return new PurchaseResultDto(existingPurchase.Id, existingPurchase.Status, existingPurchase.CreditsAdded, currentUser.AvailableCredits);
@@ -338,6 +388,15 @@ public class CreditService : ICreditService
                 .FirstOrDefaultAsync(p => p.PaymentProvider == provider && p.ExternalTransactionId == dto.ExternalTransactionId, ct);
             if (existingTxn != null)
             {
+                if (existingTxn.UserId != userId)
+                {
+                    _logger.LogWarning(
+                        "External transaction {TxnId} already recorded for another user. Rejecting for {UserId}.",
+                        dto.ExternalTransactionId,
+                        userId);
+                    throw new InvalidOperationException("This external transaction was already recorded for another account.");
+                }
+
                 _logger.LogWarning("Duplicate external transaction ID detected: {TxnId} for provider {Provider}", dto.ExternalTransactionId, provider);
                 var currentUser = await _dbContext.Users.FirstAsync(u => u.Id == userId, ct);
                 return new PurchaseResultDto(existingTxn.Id, existingTxn.Status, existingTxn.CreditsAdded, currentUser.AvailableCredits);
@@ -388,10 +447,33 @@ public class CreditService : ICreditService
             Type = "CreditPurchased"
         });
 
-        await _dbContext.SaveChangesAsync(ct);
+        try
+        {
+            await _dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Concurrent duplicate insert on unique IdempotencyKey / external txn — return idempotent result.
+            _dbContext.ChangeTracker.Clear();
+            var raced = await _dbContext.Purchases
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.IdempotencyKey == idempotencyKey && p.UserId == userId, ct);
+            if (raced != null)
+            {
+                var balance = await _dbContext.Users.AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => u.AvailableCredits)
+                    .FirstAsync(ct);
+                return new PurchaseResultDto(raced.Id, raced.Status, raced.CreditsAdded, balance);
+            }
+
+            throw;
+        }
+
         _logger.LogInformation("Processed purchase {PurchaseId} for user {UserId}. Added {Credits} credits.",
             purchase.Id, userId, package.Credits);
 
         return new PurchaseResultDto(purchase.Id, purchase.Status, purchase.CreditsAdded, user.AvailableCredits);
     }
 }
+

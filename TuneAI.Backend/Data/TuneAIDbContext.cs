@@ -76,7 +76,6 @@ public class TuneAIDbContext : DbContext
             entity.Property(e => e.RequestMode).HasMaxLength(50).HasDefaultValue("ImageToImageEdit");
             entity.Property(e => e.Status).HasMaxLength(50).HasDefaultValue("Pending");
             entity.Property(e => e.OpenAiModel).HasMaxLength(50).HasDefaultValue("gpt-image-2.5-sunburst");
-            entity.Property(e => e.OpenAiRequestId).HasMaxLength(100);
             entity.Property(e => e.ErrorCode).HasMaxLength(100);
             entity.Property(e => e.CreditsCost).HasDefaultValue(1);
             entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
@@ -149,6 +148,10 @@ public class TuneAIDbContext : DbContext
                   .OnDelete(DeleteBehavior.NoAction);
 
             entity.HasIndex(e => new { e.UserId, e.CreatedAtUtc });
+            // One refund ledger row per generation request (matches database/04_unique_purchase_and_refund_indexes.sql).
+            entity.HasIndex(e => e.GenerationRequestId)
+                  .IsUnique()
+                  .HasFilter("[GenerationRequestId] IS NOT NULL AND [TransactionType] = N'Refund'");
         });
 
         // Purchases
@@ -222,7 +225,6 @@ public class TuneAIDbContext : DbContext
             entity.Property(e => e.Action).HasMaxLength(100).IsRequired();
             entity.Property(e => e.EntityName).HasMaxLength(100).IsRequired();
             entity.Property(e => e.EntityId).HasMaxLength(100);
-            entity.Property(e => e.IpAddress).HasMaxLength(50);
             entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
 
             entity.HasIndex(e => e.CreatedAtUtc);

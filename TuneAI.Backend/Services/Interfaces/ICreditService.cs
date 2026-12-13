@@ -26,6 +26,14 @@ public interface ICreditService
         Guid? generationRequestId = null,
         CancellationToken ct = default);
 
+    /// <summary>Refunds only when a GenerationUsage debit exists for the request (idempotent).</summary>
+    Task<bool> RefundGenerationIfDebitedAsync(
+        Guid userId,
+        int amount,
+        Guid generationRequestId,
+        string description,
+        CancellationToken ct = default);
+
     List<CreditPackageDto> GetAvailablePackages();
 
     Task<PurchaseResultDto> ProcessPurchaseAsync(

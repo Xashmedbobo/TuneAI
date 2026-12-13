@@ -12,7 +12,6 @@ public class GenerationRequest
     public string RequestMode { get; set; } = "ImageToImageEdit"; // "ImageToImageEdit", "TextToImagePrompt"
     public string Status { get; set; } = "Pending"; // Pending, Processing, Completed, Failed, Cancelled
     public string OpenAiModel { get; set; } = "gpt-image-2.5-sunburst";
-    public string? OpenAiRequestId { get; set; }
     public string? ErrorCode { get; set; }
     public string? ErrorMessage { get; set; }
     public int CreditsCost { get; set; } = 1;

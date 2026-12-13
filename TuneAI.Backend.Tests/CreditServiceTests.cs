@@ -223,6 +223,46 @@ public class CreditServiceTests
     }
 
     [Fact]
+    public async Task ProcessPurchase_WithoutIdempotencyKey_ThrowsArgumentException()
+    {
+        using var db = CreateDbContext();
+        var service = CreateService(db, environment: "Development");
+        var user = new User { Email = "nokey@tuneai.app", DisplayName = "NoKey", PasswordHash = "h", AvailableCredits = 0 };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.ProcessPurchaseAsync(
+                user.Id,
+                new PurchaseCreditsRequestDto("pack_starter", "Simulated", "TXN-1", null)));
+    }
+
+    [Fact]
+    public async Task ProcessPurchase_WithExternalTxnOwnedByAnotherUser_Throws()
+    {
+        using var db = CreateDbContext();
+        var service = CreateService(db, environment: "Development");
+
+        var owner = new User { Email = "owner@tuneai.app", DisplayName = "Owner", PasswordHash = "h", AvailableCredits = 0 };
+        var attacker = new User { Email = "attacker@tuneai.app", DisplayName = "Attacker", PasswordHash = "h", AvailableCredits = 0 };
+        db.Users.AddRange(owner, attacker);
+        await db.SaveChangesAsync();
+
+        await service.ProcessPurchaseAsync(
+            owner.Id,
+            new PurchaseCreditsRequestDto("pack_starter", "GooglePlayBilling", "GPA.SHARED-1", "IDEM-OWNER"));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ProcessPurchaseAsync(
+                attacker.Id,
+                new PurchaseCreditsRequestDto("pack_starter", "GooglePlayBilling", "GPA.SHARED-1", "IDEM-ATTACKER")));
+
+        Assert.Contains("another account", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, (await db.Users.FindAsync(attacker.Id))!.AvailableCredits);
+        Assert.Equal(10, (await db.Users.FindAsync(owner.Id))!.AvailableCredits);
+    }
+
+    [Fact]
     public void GetAvailablePackages_ReturnsConfiguredCreditPackages()
     {
         // Arrange
