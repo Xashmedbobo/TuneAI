@@ -208,6 +208,9 @@ public class AuthService : IAuthService
             }
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+            // Match ResetPasswordAsync — invalidate sessions after credential change.
+            user.RefreshToken = null;
+            user.RefreshTokenExpiryUtc = null;
         }
 
         user.UpdatedAtUtc = DateTime.UtcNow;
@@ -222,6 +225,23 @@ public class AuthService : IAuthService
         if (user == null)
         {
             return false;
+        }
+
+        // Stop in-flight workers from continuing after account teardown.
+        var inFlight = await _dbContext.GenerationRequests
+            .Where(g => g.UserId == userId && (g.Status == "Pending" || g.Status == "Processing"))
+            .ToListAsync(ct);
+        foreach (var request in inFlight)
+        {
+            request.Status = "Failed";
+            request.ErrorCode = "ACCOUNT_DELETED";
+            request.ErrorMessage = "User account was deleted before generation finished.";
+            request.CompletedAtUtc = DateTime.UtcNow;
+        }
+
+        if (inFlight.Count > 0)
+        {
+            await _dbContext.SaveChangesAsync(ct);
         }
 
         // Explicit teardown avoids SQL Server NO ACTION FK failures:
@@ -392,6 +412,15 @@ public class AuthService : IAuthService
 
         _dbContext.Users.Add(admin);
 
+        _dbContext.CreditTransactions.Add(new CreditTransaction
+        {
+            UserId = admin.Id,
+            Amount = 500,
+            TransactionType = "InitialGrant",
+            Description = "Administrator bootstrap credit grant",
+            CreatedAtUtc = DateTime.UtcNow
+        });
+
         _dbContext.AuditLogs.Add(new AuditLog
         {
             UserId = admin.Id,
@@ -495,9 +524,10 @@ public class AuthService : IAuthService
         }
 
         var incomingHash = HashPasswordResetToken(dto.Token.Trim());
-        if (!CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(incomingHash),
-                Encoding.UTF8.GetBytes(user.PasswordResetTokenHash)))
+        var incomingBytes = Encoding.UTF8.GetBytes(incomingHash);
+        var storedBytes = Encoding.UTF8.GetBytes(user.PasswordResetTokenHash);
+        if (incomingBytes.Length != storedBytes.Length ||
+            !CryptographicOperations.FixedTimeEquals(incomingBytes, storedBytes))
         {
             throw new UnauthorizedAccessException("Invalid or expired password reset token.");
         }

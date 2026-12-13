@@ -129,6 +129,33 @@ public class AdminServiceTests
     }
 
     [Fact]
+    public async Task AdjustUserCredits_WhenWouldGoNegative_ClampsAndRecordsAppliedDelta()
+    {
+        using var db = CreateDbContext();
+        var adminService = new AdminService(db, NullLogger<AdminService>.Instance);
+
+        var adminId = Guid.NewGuid();
+        var user = new User { Email = "clamp@tuneai.com", DisplayName = "Clamp", PasswordHash = "h", AvailableCredits = 5 };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var success = await adminService.AdjustUserCreditsAsync(
+            user.Id,
+            new AdminUpdateUserCreditsDto(CreditAdjustment: -100, Reason: "penalty \"quoted\""),
+            adminId);
+
+        Assert.True(success);
+        Assert.Equal(0, (await db.Users.FindAsync(user.Id))!.AvailableCredits);
+
+        var txn = await db.CreditTransactions.SingleAsync(t => t.UserId == user.Id);
+        Assert.Equal(-5, txn.Amount);
+
+        var audit = await db.AuditLogs.SingleAsync(a => a.UserId == adminId);
+        Assert.Contains("penalty", audit.DetailsJson);
+        Assert.Contains("AppliedAdjustment", audit.DetailsJson);
+    }
+
+    [Fact]
     public async Task AdjustUserCredits_WithNonExistentUser_ReturnsFalse()
     {
         // Arrange

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using TuneAI.Backend.Data;
 using TuneAI.Backend.Data.Entities;
@@ -105,14 +106,22 @@ public class AdminService : IAdminService
         var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == targetUserId, ct);
         if (user == null) return false;
 
-        user.AvailableCredits += dto.CreditAdjustment;
-        if (user.AvailableCredits < 0) user.AvailableCredits = 0;
+        var previousBalance = user.AvailableCredits;
+        var appliedDelta = dto.CreditAdjustment;
+        var newBalance = previousBalance + appliedDelta;
+        if (newBalance < 0)
+        {
+            appliedDelta = -previousBalance;
+            newBalance = 0;
+        }
+
+        user.AvailableCredits = newBalance;
         user.UpdatedAtUtc = DateTime.UtcNow;
 
         _dbContext.CreditTransactions.Add(new CreditTransaction
         {
             UserId = targetUserId,
-            Amount = dto.CreditAdjustment,
+            Amount = appliedDelta,
             TransactionType = "AdminAdjustment",
             Description = $"Admin adjustment by {adminUserId}: {dto.Reason}",
             CreatedAtUtc = DateTime.UtcNow
@@ -124,7 +133,14 @@ public class AdminService : IAdminService
             Action = "AdjustUserCredits",
             EntityName = "User",
             EntityId = targetUserId.ToString(),
-            DetailsJson = $"{{\"Adjustment\": {dto.CreditAdjustment}, \"Reason\": \"{dto.Reason}\"}}",
+            DetailsJson = JsonSerializer.Serialize(new
+            {
+                RequestedAdjustment = dto.CreditAdjustment,
+                AppliedAdjustment = appliedDelta,
+                PreviousBalance = previousBalance,
+                NewBalance = newBalance,
+                Reason = dto.Reason
+            }),
             CreatedAtUtc = DateTime.UtcNow
         });
 
@@ -140,13 +156,19 @@ public class AdminService : IAdminService
         user.IsActive = !user.IsActive;
         user.UpdatedAtUtc = DateTime.UtcNow;
 
+        if (!user.IsActive)
+        {
+            user.RefreshToken = null;
+            user.RefreshTokenExpiryUtc = null;
+        }
+
         _dbContext.AuditLogs.Add(new AuditLog
         {
             UserId = adminUserId,
             Action = user.IsActive ? "ActivateUser" : "DeactivateUser",
             EntityName = "User",
             EntityId = targetUserId.ToString(),
-            DetailsJson = $"{{\"NewStatus\": {user.IsActive}}}",
+            DetailsJson = JsonSerializer.Serialize(new { NewStatus = user.IsActive }),
             CreatedAtUtc = DateTime.UtcNow
         });
 
