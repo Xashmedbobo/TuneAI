@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Credit history — TuneAI Studio</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <link rel="icon" href="../assets/favicon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/site.css" />
+  <script src="../js/theme-boot.js"></script>
+</head>
+<body class="ta-app-body">
+  <div id="app-shell"></div>
+  <div id="page-content" hidden>
+    <a href="credits.html" class="small" data-i18n="backCredits">&larr; Credits</a>
+    <h1 class="h3 mt-2 mb-3" data-i18n="ledgerTitle">Credit ledger</h1>
+    <div class="table-responsive ta-card-soft">
+      <table class="table mb-0">
+        <thead>
+          <tr>
+            <th data-i18n="colWhen">When</th>
+            <th data-i18n="colType">Type</th>
+            <th data-i18n="colAmount">Amount</th>
+            <th data-i18n="colDesc">Description</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+  <script src="../js/config.local.js"></script>
+  <script type="module">
+    import { mountAppShell } from "../js/app-shell.js";
+    import { api } from "../js/api.js";
+    import { escapeHtml, fmtDate, toast } from "../js/ui.js";
+    import { t } from "../js/i18n.js";
+
+    await mountAppShell({ active: "credits", titleKey: "ledger", docTitleKey: "titleLedger" });
+    try {
+      const data = await api.getCreditTransactions({ pageSize: 50 });
+      const items = data.items || [];
+      document.getElementById("rows").innerHTML = items.length
+        ? items.map((row) => `
+          <tr>
+            <td>${fmtDate(row.createdAtUtc)}</td>
+            <td>${escapeHtml(row.transactionType)}</td>
+            <td class="${row.amount >= 0 ? "text-success" : "text-danger"}">${row.amount}</td>
+            <td>${escapeHtml(row.description || "")}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="4" class="text-muted">${t("noTransactions")}</td></tr>`;
+    } catch (e) {
+      toast(e.message);
+    }
+  </script>
+</body>
+</html>

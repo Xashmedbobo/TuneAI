@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Features — TuneAI</title>
+  <meta name="description" content="Garage, AI styles, compare, credits — TuneAI web studio." />
+  <link rel="canonical" href="https://tuneai.pages.dev/features.html" />
+  <link rel="icon" href="assets/favicon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="css/site.css" />
+  <script src="js/theme-boot.js"></script>
+</head>
+<body>
+  <nav id="site-nav" class="navbar navbar-expand-lg ta-nav sticky-top py-3"></nav>
+  <main class="ta-section">
+    <div class="container">
+      <span class="ta-section-label" data-i18n="featuresLabel">Product</span>
+      <h1 class="mb-3" data-i18n="featuresTitle">Same studio as the mobile app</h1>
+      <p class="lead text-muted col-lg-8 px-0 mb-5" data-i18n="featuresLead">Garage, AI generation, history, and credits — one account across web and TuneAI mobile.</p>
+      <div class="row g-4">
+        <div class="col-md-6"><article class="ta-card-soft p-4 h-100"><div class="ta-step-num">▣</div><h2 class="h5" data-i18n="featGarageTitle">My Garage</h2><p class="text-muted mb-0" data-i18n="featGarageBody">Create car projects with make, model, year, notes.</p></article></div>
+        <div class="col-md-6"><article class="ta-card-soft p-4 h-100"><div class="ta-step-num">◈</div><h2 class="h5" data-i18n="featStudioTitle">Tuning Studio</h2><p class="text-muted mb-0" data-i18n="featStudioBody">Style presets, categorized parts, prompts, and async generation.</p></article></div>
+        <div class="col-md-6"><article class="ta-card-soft p-4 h-100"><div class="ta-step-num">⇄</div><h2 class="h5" data-i18n="featCompareTitle">Before / After</h2><p class="text-muted mb-0" data-i18n="featCompareBody">Interactive split compare; download and share.</p></article></div>
+        <div class="col-md-6"><article class="ta-card-soft p-4 h-100"><div class="ta-step-num">✦</div><h2 class="h5" data-i18n="featCreditsTitle">Credits &amp; ledger</h2><p class="text-muted mb-0" data-i18n="featCreditsBody">Transparent balance, packages, and transaction history.</p></article></div>
+      </div>
+      <div class="mt-5">
+        <a class="btn btn-ta btn-lg" href="app/register.html" data-i18n="createAccount">Create free account</a>
+      </div>
+    </div>
+  </main>
+  <footer id="site-footer" class="ta-footer"></footer>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+  <script type="module">
+    import { mountPublicNav, mountPublicFooter } from "./js/public-shell.js";
+    import { applyI18n, applyPageTitle } from "./js/i18n.js";
+    mountPublicNav({ active: "features" });
+    mountPublicFooter();
+    applyPageTitle("titleFeatures");
+    applyI18n();
+  </script>
+</body>
+</html>

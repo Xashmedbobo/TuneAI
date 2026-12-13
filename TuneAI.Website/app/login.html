@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Log in — TuneAI Studio</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <link rel="icon" href="../assets/favicon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/site.css" />
+  <script src="../js/theme-boot.js"></script>
+</head>
+<body class="ta-auth-shell">
+  <div class="container d-flex justify-content-center">
+    <div class="ta-auth-card fade-up">
+      <div class="d-flex justify-content-between align-items-start mb-3">
+        <a class="ta-brand d-inline-flex" href="../index.html">
+          <span class="ta-logo-mark lg" aria-hidden="true">T</span>
+          Tune<span>AI</span>
+        </a>
+        <select class="form-select form-select-sm" id="lang-select" style="width:auto;max-width:7.5rem"></select>
+      </div>
+      <h1 class="h3 mb-1" data-i18n="loginTitle">Welcome back</h1>
+      <p class="text-muted mb-4" data-i18n="loginSub">Sign in to the same studio as the TuneAI app.</p>
+      <form id="login-form" novalidate>
+        <div class="mb-3">
+          <label class="form-label" for="email" data-i18n="email">Email</label>
+          <input class="form-control" type="email" id="email" autocomplete="username" required />
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="password" data-i18n="password">Password</label>
+          <input class="form-control" type="password" id="password" autocomplete="current-password" required />
+        </div>
+        <p id="form-error" class="text-danger small" hidden></p>
+        <button class="btn btn-ta w-100" type="submit" id="submit-btn" data-i18n="loginBtn">Log in</button>
+      </form>
+      <div class="d-flex justify-content-between small mt-3">
+        <a href="forgot.html" data-i18n="forgotLink">Forgot password?</a>
+        <a href="register.html" data-i18n="createAccountLink">Create account</a>
+      </div>
+    </div>
+  </div>
+  <script src="../js/config.local.js"></script>
+  <script type="module">
+    import { api } from "../js/api.js";
+    import { isLoggedIn } from "../js/auth.js";
+    import { param, setBusy, toast } from "../js/ui.js";
+    import { applyI18n, applyPageTitle, getLang, LANGS, switchLang, t } from "../js/i18n.js";
+
+    applyPageTitle("titleLogin");
+    applyI18n();
+    const sel = document.getElementById("lang-select");
+    sel.innerHTML = LANGS.map((l) => `<option value="${l.id}" ${getLang() === l.id ? "selected" : ""}>${l.label}</option>`).join("");
+    sel.addEventListener("change", () => switchLang(sel.value));
+
+    if (isLoggedIn()) location.replace("home.html");
+
+    const form = document.getElementById("login-form");
+    const err = document.getElementById("form-error");
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      err.hidden = true;
+      const btn = document.getElementById("submit-btn");
+      setBusy(btn, true, "…");
+      try {
+        const data = await api.login(
+          document.getElementById("email").value.trim(),
+          document.getElementById("password").value
+        );
+        api.applyAuthResponse(data);
+        const next = param("next");
+        if (next && !next.includes("://")) {
+          location.href = next;
+        } else if (data?.user?.role === "Admin") {
+          location.href = "admin.html";
+        } else {
+          location.href = "home.html";
+        }
+      } catch (ex) {
+        err.textContent = ex.message || t("loginFailed");
+        err.hidden = false;
+        toast(ex.message || t("loginFailed"));
+      } finally {
+        setBusy(btn, false);
+      }
+    });
+  </script>
+</body>
+</html>

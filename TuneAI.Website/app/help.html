@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Help — TuneAI Studio</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <link rel="icon" href="../assets/favicon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/site.css" />
+  <script src="../js/theme-boot.js"></script>
+</head>
+<body class="ta-app-body">
+  <div id="app-shell"></div>
+  <div id="page-content" hidden>
+    <h1 class="h3 mb-3" data-i18n="helpSupportTitle">Help &amp; support</h1>
+    <div class="accordion col-lg-8" id="helpAcc">
+      <div class="accordion-item">
+        <h2 class="accordion-header"><button class="accordion-button" data-bs-toggle="collapse" data-bs-target="#h1" data-i18n="helpQ1">How do I generate a concept?</button></h2>
+        <div id="h1" class="accordion-collapse collapse show" data-bs-parent="#helpAcc"><div class="accordion-body" data-i18n="helpA1"></div></div>
+      </div>
+      <div class="accordion-item">
+        <h2 class="accordion-header"><button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#h2" data-i18n="helpQ2">Credits &amp; refunds</button></h2>
+        <div id="h2" class="accordion-collapse collapse" data-bs-parent="#helpAcc"><div class="accordion-body" data-i18n="helpA2"></div></div>
+      </div>
+      <div class="accordion-item">
+        <h2 class="accordion-header"><button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#h3" data-i18n="helpQ3">Legal</button></h2>
+        <div id="h3" class="accordion-collapse collapse" data-bs-parent="#helpAcc">
+          <div class="accordion-body">
+            <a href="../privacy.html" data-i18n="helpLinkPrivacy">Privacy</a> ·
+            <a href="../terms.html" data-i18n="helpLinkTerms">Terms</a> ·
+            <a href="../faq.html" data-i18n="helpLinkFaq">Public FAQ</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="../js/config.local.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script type="module">
+    import { mountAppShell } from "../js/app-shell.js";
+    await mountAppShell({ active: "help", titleKey: "navHelp" });
+  </script>
+</body>
+</html>

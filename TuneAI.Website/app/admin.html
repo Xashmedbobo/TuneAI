@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin — TuneAI Studio</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <link rel="icon" href="../assets/favicon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/site.css" />
+  <script src="../js/theme-boot.js"></script>
+</head>
+<body class="ta-app-body">
+  <div id="app-shell"></div>
+  <div id="page-content" hidden>
+    <div class="hero-banner d-flex flex-wrap justify-content-between align-items-start gap-3">
+      <div>
+        <p class="small text-uppercase fw-semibold mb-1 opacity-75" data-i18n="adminSub">Operations console</p>
+        <h1 class="h4 mb-0" id="admin-page-title" data-i18n="adminOverview">Overview</h1>
+      </div>
+      <button type="button" class="btn btn-ta-outline btn-sm" id="admin-refresh" data-i18n="adminRefresh">Refresh</button>
+    </div>
+
+    <div class="segmented mb-3" role="tablist" id="admin-tabs">
+      <button type="button" class="active" data-tab="overview" data-i18n="adminOverview">Overview</button>
+      <button type="button" data-tab="users" data-i18n="adminUsers">Users</button>
+    </div>
+
+    <div id="admin-error" class="alert alert-danger d-none" role="alert"></div>
+
+    <section id="tab-overview">
+      <div id="analytics-grid" class="admin-stat-grid mb-3"></div>
+      <div class="ta-card-soft p-3 p-md-4">
+        <h2 class="h6 mb-3" data-i18n="adminPopularStyles">Popular styles</h2>
+        <div id="styles-list"></div>
+      </div>
+    </section>
+
+    <section id="tab-users" class="d-none">
+      <div class="ta-card-soft p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h2 class="h6 mb-0" data-i18n="adminUsers">Users</h2>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-ta-outline btn-sm" id="users-prev" data-i18n="adminPrev">Prev</button>
+            <span id="users-page-label" class="small text-muted">—</span>
+            <button type="button" class="btn btn-ta-outline btn-sm" id="users-next" data-i18n="adminNext">Next</button>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table align-middle admin-table mb-0">
+            <thead>
+              <tr>
+                <th data-i18n="adminColUser">User</th>
+                <th data-i18n="adminColRole">Role</th>
+                <th data-i18n="adminColCredits">Credits</th>
+                <th data-i18n="adminColProjects">Projects</th>
+                <th data-i18n="adminColGens">Gens</th>
+                <th data-i18n="adminColStatus">Status</th>
+                <th data-i18n="adminColJoined">Joined</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal fade" id="creditsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <form class="modal-content" id="credits-form">
+        <div class="modal-header">
+          <h2 class="modal-title h5" data-i18n="adminAdjustCredits">Adjust credits</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p id="credits-user-label" class="text-muted small"></p>
+          <div class="mb-3">
+            <label class="form-label" data-i18n="adminAdjustment">Adjustment (+/−)</label>
+            <input class="form-control" id="credits-amount" type="number" required step="1" inputmode="numeric" />
+          </div>
+          <div class="mb-2">
+            <label class="form-label" data-i18n="adminReason">Reason</label>
+            <input class="form-control" id="credits-reason" type="text" required maxlength="200" data-i18n-placeholder="adminReasonPlaceholder" />
+          </div>
+          <p id="credits-error" class="text-danger small mb-0 d-none"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ta-outline" data-bs-dismiss="modal" data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-ta" id="credits-apply" data-i18n="adminApply">Apply</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="../js/config.local.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script type="module">
+    import { mountAppShell } from "../js/app-shell.js";
+    import { api } from "../js/api.js";
+    import { getUser, requireAdmin } from "../js/auth.js";
+    import { escapeHtml, toast } from "../js/ui.js";
+    import { applyI18n, getLang, t } from "../js/i18n.js";
+
+    if (!requireAdmin()) throw new Error("admin required");
+
+    const user = await mountAppShell({ active: "admin", titleKey: "navAdmin", docTitleKey: "titleAdmin" });
+
+    const DATE_LOCALE = { en: "en-US", uz: "uz-UZ", cyrl: "uz-Cyrl", ru: "ru-RU" };
+    function dateLocale() {
+      return DATE_LOCALE[getLang()] || undefined;
+    }
+
+    const state = {
+      tab: "overview",
+      usersPage: 1,
+      usersPageSize: 20,
+      usersTotalPages: 1,
+      creditsUser: null,
+      lastAnalytics: null,
+      lastUsersPage: null,
+      busy: false,
+      requestSeq: 0,
+    };
+
+    const els = {
+      pageTitle: document.getElementById("admin-page-title"),
+      refresh: document.getElementById("admin-refresh"),
+      error: document.getElementById("admin-error"),
+      tabOverview: document.getElementById("tab-overview"),
+      tabUsers: document.getElementById("tab-users"),
+      analyticsGrid: document.getElementById("analytics-grid"),
+      stylesList: document.getElementById("styles-list"),
+      usersTbody: document.getElementById("users-tbody"),
+      usersPageLabel: document.getElementById("users-page-label"),
+      usersPrev: document.getElementById("users-prev"),
+      usersNext: document.getElementById("users-next"),
+      creditsUserLabel: document.getElementById("credits-user-label"),
+      creditsAmount: document.getElementById("credits-amount"),
+      creditsReason: document.getElementById("credits-reason"),
+      creditsError: document.getElementById("credits-error"),
+      creditsApply: document.getElementById("credits-apply"),
+      creditsForm: document.getElementById("credits-form"),
+    };
+
+    const creditsModal = new bootstrap.Modal(document.getElementById("creditsModal"));
+
+    function nextRequestId() {
+      state.requestSeq += 1;
+      return state.requestSeq;
+    }
+
+    function isCurrent(id) {
+      return id === state.requestSeq;
+    }
+
+    function setBusy(busy) {
+      state.busy = busy;
+      els.refresh.disabled = busy;
+      els.usersPrev.disabled = busy || state.usersPage <= 1;
+      els.usersNext.disabled = busy || state.usersPage >= state.usersTotalPages;
+    }
+
+    function showError(message) {
+      if (!message) {
+        els.error.classList.add("d-none");
+        els.error.textContent = "";
+        return;
+      }
+      els.error.classList.remove("d-none");
+      els.error.textContent = message;
+    }
+
+    function showCreditsError(message) {
+      if (!message) {
+        els.creditsError.classList.add("d-none");
+        els.creditsError.textContent = "";
+        return;
+      }
+      els.creditsError.classList.remove("d-none");
+      els.creditsError.textContent = message;
+    }
+
+    function money(n) {
+      return new Intl.NumberFormat(dateLocale(), { style: "currency", currency: "USD" }).format(n ?? 0);
+    }
+
+    function formatDate(iso) {
+      if (!iso) return "—";
+      return new Date(iso).toLocaleDateString(dateLocale(), {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      });
+    }
+
+    function sameId(a, b) {
+      return String(a || "").toLowerCase() === String(b || "").toLowerCase();
+    }
+
+    function setTab(tab) {
+      state.tab = tab;
+      document.querySelectorAll("#admin-tabs [data-tab]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === tab);
+      });
+      els.tabOverview.classList.toggle("d-none", tab !== "overview");
+      els.tabUsers.classList.toggle("d-none", tab !== "users");
+      const key = tab === "users" ? "adminUsers" : "adminOverview";
+      els.pageTitle.textContent = t(key);
+      els.pageTitle.setAttribute("data-i18n", key);
+    }
+
+    function renderAnalytics(a) {
+      state.lastAnalytics = a;
+      const cards = [
+        ["adminStatTotalUsers", a.totalUsers],
+        ["adminStatActiveUsers", a.activeUsers],
+        ["adminStatProjects", a.totalProjects],
+        ["adminStatGenerations", a.totalGenerations],
+        ["adminStatSuccessful", a.successfulGenerations],
+        ["adminStatFailed", a.failedGenerations],
+        ["adminStatCreditsIssued", a.totalCreditsIssued],
+        ["adminStatCreditsUsed", a.totalCreditsConsumed],
+        ["adminStatRevenue", money(a.totalRevenue)],
+      ];
+      els.analyticsGrid.innerHTML = cards
+        .map(
+          ([key, value]) => `
+        <article class="admin-stat">
+          <div class="label">${t(key)}</div>
+          <div class="value">${value ?? 0}</div>
+        </article>`
+        )
+        .join("");
+
+      const styles = a.popularStyles || [];
+      const max = Math.max(1, ...styles.map((s) => s.count || 0));
+      els.stylesList.innerHTML = styles.length
+        ? styles
+            .map(
+              (s) => `
+          <div class="admin-style-row">
+            <div>
+              <strong>${escapeHtml(s.style || "—")}</strong>
+              <div class="admin-style-bar"><span style="width:${Math.round(((s.count || 0) / max) * 100)}%"></span></div>
+            </div>
+            <span>${s.count || 0}</span>
+          </div>`
+            )
+            .join("")
+        : `<p class="text-muted mb-0">${t("adminNoStyleStats")}</p>`;
+    }
+
+    function renderUsers(page) {
+      state.lastUsersPage = page;
+      const items = page.items || [];
+      state.usersTotalPages = Math.max(1, page.totalPages || 1);
+      state.usersPage = page.pageNumber || state.usersPage;
+      els.usersPageLabel.textContent = t("adminPageLabel", {
+        page: state.usersPage,
+        total: state.usersTotalPages,
+        count: page.totalCount ?? 0,
+      });
+      els.usersPrev.disabled = state.busy || state.usersPage <= 1;
+      els.usersNext.disabled = state.busy || state.usersPage >= state.usersTotalPages;
+
+      if (!items.length) {
+        els.usersTbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">${t("adminEmptyUsers")}</td></tr>`;
+        return;
+      }
+
+      const selfId = user?.id || getUser()?.id || "";
+      els.usersTbody.innerHTML = items
+        .map((u) => {
+          const active = !!u.isActive;
+          const isSelf = sameId(u.id, selfId);
+          const displayName = u.displayName || "—";
+          return `
+        <tr data-id="${u.id}" data-name="${escapeHtml(displayName)}" data-email="${escapeHtml(u.email || "")}" data-credits="${u.availableCredits ?? 0}">
+          <td>
+            <div class="fw-semibold">${escapeHtml(displayName)}${isSelf ? ` <span class="admin-you">${escapeHtml(t("adminYouTag"))}</span>` : ""}</div>
+            <div class="small text-muted">${escapeHtml(u.email || "")}</div>
+          </td>
+          <td><span class="badge admin-role">${escapeHtml(u.role || "User")}</span></td>
+          <td>${u.availableCredits ?? 0}</td>
+          <td>${u.projectCount ?? 0}</td>
+          <td>${u.generationCount ?? 0}</td>
+          <td><span class="badge ${active ? "text-bg-success" : "text-bg-danger"}">${active ? t("adminStatusActive") : t("adminStatusDisabled")}</span></td>
+          <td class="small text-muted">${formatDate(u.createdAtUtc)}</td>
+          <td class="text-end">
+            <div class="d-flex gap-1 justify-content-end flex-wrap">
+              <button type="button" class="btn btn-ta-outline btn-sm" data-action="credits">${t("adminActionCredits")}</button>
+              <button type="button" class="btn btn-sm ${active ? "btn-outline-danger" : "btn-ta-outline"}" data-action="toggle" ${isSelf ? "disabled" : ""} title="${isSelf ? escapeHtml(t("adminCannotDisableSelf")) : ""}">
+                ${active ? t("adminActionDisable") : t("adminActionEnable")}
+              </button>
+            </div>
+          </td>
+        </tr>`;
+        })
+        .join("");
+    }
+
+    async function refreshOverview(requestId) {
+      const analytics = await api.getAdminAnalytics();
+      if (!isCurrent(requestId)) return;
+      renderAnalytics(analytics);
+    }
+
+    async function refreshUsers(requestId) {
+      const page = await api.getAdminUsers({ page: state.usersPage, pageSize: state.usersPageSize });
+      if (!isCurrent(requestId)) return;
+      renderUsers(page);
+    }
+
+    async function refreshAll() {
+      showError("");
+      const requestId = nextRequestId();
+      setBusy(true);
+      try {
+        if (state.tab === "users") await refreshUsers(requestId);
+        else await refreshOverview(requestId);
+      } catch (e) {
+        if (!isCurrent(requestId)) return;
+        if (e.status === 401 || e.status === 403) {
+          toast(t("adminErrForbidden"));
+          location.href = "home.html";
+          return;
+        }
+        showError(e.message || t("adminErrLoad"));
+      } finally {
+        if (isCurrent(requestId)) setBusy(false);
+      }
+    }
+
+    document.querySelectorAll("#admin-tabs [data-tab]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (state.busy) return;
+        setTab(btn.dataset.tab);
+        await refreshAll();
+      });
+    });
+
+    els.refresh.addEventListener("click", () => {
+      if (!state.busy) refreshAll();
+    });
+
+    async function changePage(delta) {
+      if (state.busy) return;
+      const prev = state.usersPage;
+      const next = prev + delta;
+      if (next < 1 || next > state.usersTotalPages) return;
+      state.usersPage = next;
+      showError("");
+      const requestId = nextRequestId();
+      setBusy(true);
+      try {
+        await refreshUsers(requestId);
+      } catch (e) {
+        if (!isCurrent(requestId)) return;
+        state.usersPage = prev;
+        handleListError(e);
+      } finally {
+        if (isCurrent(requestId)) setBusy(false);
+      }
+    }
+
+    function handleListError(e) {
+      if (e.status === 401 || e.status === 403) {
+        toast(t("adminErrForbidden"));
+        location.href = "home.html";
+        return;
+      }
+      showError(e.message || t("adminErrLoad"));
+    }
+
+    els.usersPrev.addEventListener("click", () => changePage(-1));
+    els.usersNext.addEventListener("click", () => changePage(1));
+
+    els.usersTbody.addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("button[data-action]");
+      if (!btn || btn.disabled || state.busy) return;
+      const tr = btn.closest("tr");
+      const id = tr?.dataset.id;
+      if (!id) return;
+
+      if (btn.dataset.action === "credits") {
+        state.creditsUser = {
+          id,
+          displayName: tr.dataset.name || "",
+          email: tr.dataset.email || "",
+          availableCredits: Number(tr.dataset.credits || 0),
+        };
+        els.creditsUserLabel.textContent = t("adminCreditsUserLine", {
+          name: state.creditsUser.displayName,
+          email: state.creditsUser.email,
+          balance: state.creditsUser.availableCredits,
+        });
+        els.creditsAmount.value = "10";
+        els.creditsReason.value = t("adminDefaultReason");
+        showCreditsError("");
+        applyI18n(document.getElementById("creditsModal"));
+        creditsModal.show();
+        return;
+      }
+
+      if (btn.dataset.action === "toggle") {
+        if (sameId(id, user?.id || getUser()?.id)) {
+          showError(t("adminCannotDisableSelf"));
+          return;
+        }
+        btn.disabled = true;
+        const requestId = nextRequestId();
+        setBusy(true);
+        try {
+          await api.toggleAdminUserStatus(id);
+          if (!isCurrent(requestId)) return;
+          await refreshUsers(requestId);
+        } catch (e) {
+          if (!isCurrent(requestId)) return;
+          btn.disabled = false;
+          handleListError(e);
+          if (e.status !== 401 && e.status !== 403) toast(e.message || t("adminErrAction"));
+        } finally {
+          if (isCurrent(requestId)) setBusy(false);
+        }
+      }
+    });
+
+    els.creditsForm.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      showCreditsError("");
+      const amount = Number(els.creditsAmount.value);
+      const reason = els.creditsReason.value.trim();
+      if (!state.creditsUser?.id || !Number.isFinite(amount) || amount === 0 || !Number.isInteger(amount) || !reason) {
+        showCreditsError(t("adminErrCreditsForm"));
+        return;
+      }
+      els.creditsApply.disabled = true;
+      try {
+        await api.adjustAdminUserCredits(state.creditsUser.id, {
+          creditAdjustment: amount,
+          reason,
+        });
+        creditsModal.hide();
+        state.creditsUser = null;
+        const requestId = nextRequestId();
+        setBusy(true);
+        try {
+          await refreshUsers(requestId);
+        } catch (e) {
+          if (!isCurrent(requestId)) return;
+          handleListError(e);
+        } finally {
+          if (isCurrent(requestId)) setBusy(false);
+        }
+      } catch (e) {
+        showCreditsError(e.message || t("adminErrCreditsAdjust"));
+      } finally {
+        els.creditsApply.disabled = false;
+      }
+    });
+
+    setTab("overview");
+    els.stylesList.innerHTML = `<p class="text-muted mb-0">${t("loading")}</p>`;
+    await refreshAll();
+  </script>
+</body>
+</html>

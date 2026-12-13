@@ -103,6 +103,9 @@ ehthumbs.db
 publish/
 _bcrypt_tmp/
 **/android/build_log_*.txt
+website-deploy.zip
+*.deploy.zip
+**/.wrangler/
 
 # --- AI Assistant metadata & Scratch ---
 .gemini/

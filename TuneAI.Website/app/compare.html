@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Before / After — TuneAI Studio</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <link rel="icon" href="../assets/favicon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/site.css" />
+  <script src="../js/theme-boot.js"></script>
+</head>
+<body class="ta-app-body">
+  <div id="app-shell"></div>
+  <div id="page-content" hidden>
+    <h1 class="h3 mb-3" data-i18n="compareTitle">Before / After</h1>
+    <div class="compare-wrap mb-3" id="compare">
+      <img id="before" data-i18n-alt="altCompareBefore" alt="Original" />
+      <img id="after" class="compare-after" data-i18n-alt="altCompareAfter" alt="Generated" />
+      <div class="compare-line" id="line"></div>
+      <input class="compare-slider" type="range" min="0" max="100" value="50" id="slider" data-i18n-aria="compareSliderAria" aria-label="Compare slider" />
+    </div>
+    <a class="btn btn-ta-outline" id="back-result" href="#" data-i18n="backResult">Back to result</a>
+  </div>
+  <script src="../js/config.local.js"></script>
+  <script type="module">
+    import { mountAppShell } from "../js/app-shell.js";
+    import { api } from "../js/api.js";
+    import { param, toast } from "../js/ui.js";
+
+    await mountAppShell({ active: "history", titleKey: "compareTitle", docTitleKey: "titleCompare" });
+    const imageId = param("imageId");
+    const projectId = param("projectId");
+    document.getElementById("back-result").href = `result.html?imageId=${imageId}&projectId=${projectId || ""}`;
+
+    try {
+      if (projectId) {
+        const b = await api.fetchAuthorizedBlob(api.projectImageUrl(projectId));
+        document.getElementById("before").src = URL.createObjectURL(b);
+      }
+      const a = await api.fetchAuthorizedBlob(api.generatedImageUrl(imageId));
+      document.getElementById("after").src = URL.createObjectURL(a);
+    } catch (e) {
+      toast(e.message);
+    }
+
+    const slider = document.getElementById("slider");
+    const after = document.getElementById("after");
+    const line = document.getElementById("line");
+    function sync() {
+      const v = Number(slider.value);
+      after.style.clipPath = `inset(0 0 0 ${v}%)`;
+      line.style.left = `${v}%`;
+    }
+    slider.addEventListener("input", sync);
+    sync();
+  </script>
+</body>
+</html>

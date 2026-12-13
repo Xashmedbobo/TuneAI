@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Settings — TuneAI Studio</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <link rel="icon" href="../assets/favicon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/site.css" />
+  <script src="../js/theme-boot.js"></script>
+</head>
+<body class="ta-app-body">
+  <div id="app-shell"></div>
+  <div id="page-content" hidden>
+    <h1 class="h4 mb-3" data-i18n="settingsTitle">Settings</h1>
+
+    <div class="ta-card-soft p-4 mb-3 col-lg-7">
+      <h2 class="h6 mb-3" data-i18n="langLabel">Language</h2>
+      <select class="form-select" id="lang-select" style="max-width:16rem"></select>
+    </div>
+
+    <div class="ta-card-soft p-4 mb-3 col-lg-7">
+      <h2 class="h6 mb-3" data-i18n="appearance">Appearance</h2>
+      <p class="text-muted small mb-2" data-i18n="appearanceHint">Matches the mobile app light / dark themes.</p>
+      <div class="segmented" id="theme-seg" role="group">
+        <button type="button" data-theme-set="light" data-i18n="themeLight">Light</button>
+        <button type="button" data-theme-set="dark" data-i18n="themeDark">Dark</button>
+      </div>
+    </div>
+
+    <div class="ta-card-soft p-4 col-lg-7">
+      <h2 class="h6 mb-2" data-i18n="apiSection">API</h2>
+      <p class="mb-3 text-muted small" data-i18n="apiHint">Uses same-origin /api via Cloudflare proxy.</p>
+      <button class="btn btn-ta mb-3" type="button" id="health-btn" data-i18n="checkHealth">Check health</button>
+      <pre class="p-3 rounded small" style="background:var(--ta-surface-muted);color:var(--ta-text)" id="health-out" data-i18n="notChecked">Not checked yet.</pre>
+      <hr style="border-color:var(--ta-border)" />
+      <button class="btn btn-ta-outline" type="button" id="clear-cache" data-i18n="clearSession">Clear local session cache</button>
+    </div>
+  </div>
+  <script src="../js/config.local.js"></script>
+  <script type="module">
+    import { mountAppShell } from "../js/app-shell.js";
+    import { api } from "../js/api.js";
+    import { API_ROOT } from "../js/config.js";
+    import { clearSession } from "../js/auth.js";
+    import { toast } from "../js/ui.js";
+    import { applyTheme, getTheme } from "../js/theme.js";
+    import { getLang, LANGS, switchLang, t } from "../js/i18n.js";
+
+    await mountAppShell({ active: "settings", titleKey: "navSettings" });
+
+    const langSel = document.getElementById("lang-select");
+    langSel.innerHTML = LANGS.map((l) => `<option value="${l.id}" ${getLang() === l.id ? "selected" : ""}>${l.label}</option>`).join("");
+    langSel.addEventListener("change", () => switchLang(langSel.value));
+
+    function syncSeg() {
+      const mode = getTheme();
+      document.querySelectorAll("[data-theme-set]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.themeSet === mode);
+      });
+      const top = document.getElementById("theme-toggle");
+      if (top) top.textContent = mode === "dark" ? "☀" : "☾";
+    }
+    syncSeg();
+
+    document.getElementById("theme-seg").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-theme-set]");
+      if (!btn) return;
+      applyTheme(btn.dataset.themeSet);
+      syncSeg();
+      toast(t(btn.dataset.themeSet === "dark" ? "themeDark" : "themeLight"), "success");
+    });
+
+    document.getElementById("health-btn").addEventListener("click", async () => {
+      const out = document.getElementById("health-out");
+      out.textContent = t("checking");
+      try {
+        const h = await api.health();
+        out.textContent = JSON.stringify({ apiRoot: API_ROOT, health: h }, null, 2);
+        toast(t("apiReachable"), "success");
+      } catch (e) {
+        out.textContent = e.message;
+        toast(e.message);
+      }
+    });
+    document.getElementById("clear-cache").addEventListener("click", () => {
+      clearSession();
+      toast(t("sessionCleared"), "success");
+      location.href = "login.html";
+    });
+  </script>
+</body>
+</html>
