@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using TuneAI.Backend.Configuration;
 using TuneAI.Backend.Data;
+using TuneAI.Backend.Middleware;
 using TuneAI.Backend.Services.Generation;
 using TuneAI.Backend.Services.Implementations;
 using TuneAI.Backend.Services.Interfaces;
@@ -268,31 +269,31 @@ else
     app.Logger.LogWarning("OpenAI ApiKey is not configured. Generation endpoints will return API_KEY_MISSING.");
 }
 
-// Configure the HTTP request pipeline
-if (app.Environment.IsDevelopment())
+// Swagger available in all environments (useful for ACI / staging HTTP endpoints).
+app.UseSwagger();
+app.UseSwaggerUI(c =>
 {
-    app.UseSwagger();
-    app.UseSwaggerUI(c =>
-    {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "TuneAI API v1");
-    });
-}
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "TuneAI API v1");
+});
 
 app.UseCors(CorsPolicyName);
 
-// Avoid HTTPS redirect loops for local HTTP-only mobile clients (emulator / Windows).
-if (!app.Environment.IsDevelopment())
+// HTTPS redirection is opt-in: ACI and mobile clients often use plain HTTP.
+// Enable via Hosting:EnableHttpsRedirection=true when TLS terminates on this host.
+var enableHttpsRedirect = app.Configuration.GetValue("Hosting:EnableHttpsRedirection", false);
+if (enableHttpsRedirect)
 {
     app.UseHsts();
     app.UseHttpsRedirection();
 }
 
-// Static admin SPA under /admin (wwwroot/admin).
+// Static files (wwwroot). /admin redirects into the unified Studio admin panel.
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
 // Auth before rate limiting so "generate" can partition by user id.
 app.UseAuthentication();
+app.UseMiddleware<ActiveUserMiddleware>();
 app.UseAuthorization();
 app.UseRateLimiter();
 

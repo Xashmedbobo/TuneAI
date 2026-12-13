@@ -69,7 +69,7 @@ public class HealthController : ControllerBase
             }
         };
 
-        // Process is alive even if DB is down — clients still need a response.
-        return Ok(payload);
+        // Orchestrators should restart / stop routing when the database is unreachable.
+        return dbOk ? Ok(payload) : StatusCode(StatusCodes.Status503ServiceUnavailable, payload);
     }
 }
