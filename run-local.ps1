@@ -76,14 +76,14 @@ if ($App) {
     Ensure-AdbReverse
     Write-Host "==> Launching Flutter ($FlutterDevice)..." -ForegroundColor Cyan
     Write-Host "==> Android USB API URL: http://127.0.0.1:5000/api (via adb reverse)" -ForegroundColor Yellow
-    Push-Location "$root\tuneai-mobile"
+    Push-Location "$root\TuneAI.Mobile"
     flutter pub get
     flutter run -d $FlutterDevice
     Pop-Location
 } else {
     Write-Host ""
     Write-Host "Backend PID: $($backend.Id)" -ForegroundColor Green
-    Write-Host "Mobile: cd tuneai-mobile; flutter run -d windows"
+    Write-Host "Mobile: cd TuneAI.Mobile; flutter run -d windows"
     Write-Host "Android USB/emulator: API default is http://127.0.0.1:5000/api (requires adb reverse)"
     Write-Host "Press Ctrl+C in backend window to stop, or: Stop-Process -Id $($backend.Id)"
 }

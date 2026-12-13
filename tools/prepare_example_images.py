@@ -4,7 +4,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-MOBILE = ROOT / "tuneai-mobile" / "assets" / "examples"
+MOBILE = ROOT / "TuneAI.Mobile" / "assets" / "examples"
 BACKEND = ROOT / "TuneAI.Backend" / "Assets" / "Examples"
 
 

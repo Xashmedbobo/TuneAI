@@ -34,7 +34,7 @@ sqlcmd -S "(localdb)\mssqllocaldb" -d TuneAIDb -i 03_seed_data.sql
 powershell -ExecutionPolicy Bypass -File .\seed_example_images.ps1
 ```
 
-Example images live in `TuneAI.Backend/Assets/Examples/` and `tuneai-mobile/assets/examples/` (sedan, coupe, hatchback, SUV, muscle + tuned mock).
+Example images live in `TuneAI.Backend/Assets/Examples/` and `TuneAI.Mobile/assets/examples/` (sedan, coupe, hatchback, SUV, muscle + tuned mock).
 
 ### SQL Server cascade-path note
 

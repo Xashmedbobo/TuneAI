@@ -42,11 +42,11 @@ TestResults/
 .packages
 .pub-cache/
 .pub/
-tuneai-mobile/build/
+TuneAI.Mobile/build/
 build/
-tuneai-mobile/.flutter-plugins
-tuneai-mobile/.flutter-plugins-dependencies
-tuneai-mobile/.metadata
+TuneAI.Mobile/.flutter-plugins
+TuneAI.Mobile/.flutter-plugins-dependencies
+TuneAI.Mobile/.metadata
 
 # Android-specific within Flutter
 **/android/.gradle
