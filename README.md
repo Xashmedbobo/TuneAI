@@ -8,17 +8,20 @@ TuneAI is a next-generation automotive visual tuning platform consisting of a Fl
 
 ```
 TuneAI/
-├── tuneai-mobile/         # Flutter cross-platform mobile app (Dart)
+├── TuneAI.Mobile/         # Flutter cross-platform mobile app (Dart)
 │   └── assets/examples/   # Sample car photos for AI demos (no camera needed)
+├── TuneAI.Website/        # Public Bootstrap web studio + admin (SEO + Cloudflare Pages)
 ├── TuneAI.Backend/        # ASP.NET Core 8.0 Web API (C#)
 │   └── Assets/Examples/   # Same samples + mock “tuned” image for local AI
+├── TuneAI.Backend.Tests/  # Backend unit / integration tests
 ├── database/              # SQL Server DDL schemas, indexes, and seed scripts
-└── docs/                  # System architecture, API, and setup documentation
+├── docs/                  # System architecture, API, and setup documentation
+└── tools/                 # Deploy helpers and smoke scripts
 ```
 
 ### Example images for AI
 
-The mobile app ships with **18** sample cars under `tuneai-mobile/assets/examples/`,
+The mobile app ships with **18** sample cars under `TuneAI.Mobile/assets/examples/`,
 including Uzbekistan favorites (**Gentra, Nexia, Nexia 3, Cobalt, Matiz, Damas, Malibu, Tracker**)
 plus sedan/coupe/hatch/SUV/muscle/sport/cabrio/pickup/limo/EV.
 Open a project → choose photo → tap an **Example photo** → upload, then run tuning.
@@ -37,9 +40,9 @@ dotnet run
 - Admin web: `http://localhost:5000/admin/` (Admin role JWT)
 - Health: `GET /api/health`
 
-### 2. Mobile App (`tuneai-mobile`)
+### 2. Mobile App (`TuneAI.Mobile`)
 ```bash
-cd tuneai-mobile
+cd TuneAI.Mobile
 flutter pub get
 flutter run
 ```

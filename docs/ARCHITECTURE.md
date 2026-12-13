@@ -14,11 +14,10 @@ The technical architecture is strictly standardized on:
 
 ```
 +-------------------------------------------------------------------------+
-|                           Flutter Mobile Client                         |
-|  - 22 Responsive Screens (Studio, Compare, Garage, History, Store, etc) |
-|  - State Management: Provider (Auth, Garage, Tuning, Credits, Theme, Net)|
-|  - Light/dark theme + offline banner; tokens in flutter_secure_storage   |
-|  - Dynamic Base URL persistence; grid loads JPEG thumbnails             |
+| Flutter Mobile + Bootstrap Web Studio (`TuneAI.Website/`)               |
+|  - Mobile: 22 screens, Provider, secure storage, thumbs                 |
+|  - Web: SEO marketing + app/* (auth, garage, studio, credits)           |
+|  - Web tokens in localStorage; Cloudflare Pages /api → Azure proxy      |
 +------------------------------------+------------------------------------+
                                      | HTTPS (REST / JSON & Binary Streams)
                                      v
@@ -50,7 +49,7 @@ The technical architecture is strictly standardized on:
 
 ## 2. Component Responsibilities & Screen Audit
 
-### 2.1 Flutter Mobile Client (`tuneai-mobile`)
+### 2.1 Flutter Mobile Client (`TuneAI.Mobile`)
 The Flutter client uses a light-first TuneAI design system with optional dark mode (`ThemeProvider`), EN/UZ localization, and offline reachability UX. Core screens are implemented and wired to backend contracts:
 
 | # | Screen File | Status | Verification & Functional Path |
@@ -152,7 +151,7 @@ Protected under `[Authorize(Roles = "Admin")]`:
 - **`ImageThumbnailerTests`**: Thumb clamp + JPEG downscale.
 - **`MediaBlobStoreTests`**: Sql inline + FileSystem put/get/delete.
 - **`AdminServiceTests`**: Analytics, credit adjust, status toggle.
-- **Flutter**: `widget_test`, model/unit tests under `tuneai-mobile/test/`.
+- **Flutter**: `widget_test`, model/unit tests under `TuneAI.Mobile/test/`.
 
 ---
 

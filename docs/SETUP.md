@@ -140,11 +140,26 @@ Defaults:
 
 ---
 
-## 3. Flutter Mobile Setup (`tuneai-mobile`)
+## 2c. Public web studio (`TuneAI.Website/`)
+
+HTML/CSS/Bootstrap 5 + vanilla JS site with SEO marketing pages and authenticated Studio (garage, generate, credits). Deploy to Cloudflare Pages:
+
+```powershell
+cd TuneAI.Website
+npx wrangler pages deploy . --project-name=tuneai-web --branch=master --commit-dirty=true
+```
+
+Live: `https://master.tuneai-web-6mf.pages.dev/` · Full guide: [`DEPLOY-GUIDE.md`](DEPLOY-GUIDE.md).  
+Local API without the Pages proxy: uncomment `window.TUNEAI_API_BASE` in `TuneAI.Website/js/config.local.js`. Production prefers same-origin `/api` via `functions/api/[[path]].js` (proxies Azure ACI).
+
+- Landing: `index.html` (+ `uz/` mirror)
+- Studio: `TuneAI.Website/app/login.html` → garage / studio / history / credits
+
+## 3. Flutter Mobile Setup (`TuneAI.Mobile`)
 
 1. Navigate to the mobile project directory:
    ```powershell
-   cd tuneai-mobile
+   cd TuneAI.Mobile
    ```
 
 2. Fetch dependencies and run static analysis:
@@ -180,8 +195,8 @@ Defaults:
 | :--- | :--- | :--- |
 | Backend Compilation | `dotnet build TuneAI.Backend/TuneAI.Backend.csproj` | Build succeeded (0 errors, 0 warnings) |
 | Backend Test Suite | `dotnet test TuneAI.Backend.Tests/TuneAI.Backend.Tests.csproj` | 32 passed, 0 failed |
-| Mobile Static Analysis | `dart analyze tuneai-mobile` | No issues found! |
-| Mobile Test Suite | `cd tuneai-mobile; flutter test` | All tests passed! |
+| Mobile Static Analysis | `dart analyze TuneAI.Mobile` | No issues found! |
+| Mobile Test Suite | `cd TuneAI.Mobile; flutter test` | All tests passed! |
 
 ---
 

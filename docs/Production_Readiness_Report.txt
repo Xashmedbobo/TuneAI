@@ -69,7 +69,7 @@ Untracked (pre-existing): Android build report, mobile completion report,
 build_debug.ps1, media_export_service.dart, several mobile unit tests.
 
 Stack observed:
-  Mobile: tuneai-mobile (Flutter, provider, http, shared_preferences, gal,
+  Mobile: TuneAI.Mobile (Flutter, provider, http, shared_preferences, gal,
           share_plus, image_picker)
   Backend: TuneAI.Backend (.NET 8 Web API, EF Core SQL Server, BCrypt, JWT)
   Tests:   TuneAI.Backend.Tests (InMemory) + Flutter unit/widget tests
@@ -281,19 +281,19 @@ Positive controls observed:
 ================================================================================
 
 Mobile:
-  tuneai-mobile/lib/screens/purchase_credits_screen.dart
+  TuneAI.Mobile/lib/screens/purchase_credits_screen.dart
     — Fix broken price string interpolation on purchase button
-  tuneai-mobile/lib/screens/auth_screen.dart
+  TuneAI.Mobile/lib/screens/auth_screen.dart
     — Prefill demo credentials only in kDebugMode; hide credential banner in release
-  tuneai-mobile/lib/screens/generation_progress_screen.dart
+  TuneAI.Mobile/lib/screens/generation_progress_screen.dart
     — Fail UI when generation returns non-completed / empty images
-  tuneai-mobile/lib/providers/tuning_provider.dart
+  TuneAI.Mobile/lib/providers/tuning_provider.dart
     — Treat non-completed generate responses as failed; markGenerationIncomplete
-  tuneai-mobile/lib/services/api_service.dart
+  TuneAI.Mobile/lib/services/api_service.dart
     — Add request timeouts (30/90/150s)
-  tuneai-mobile/lib/services/media_export_service.dart
+  TuneAI.Mobile/lib/services/media_export_service.dart
     — Delete share temp files in finally
-  tuneai-mobile/test/api_constants_test.dart
+  TuneAI.Mobile/test/api_constants_test.dart
     — Align expectations with 127.0.0.1:5000 defaults
 
 Backend:
@@ -490,7 +490,7 @@ YES — for local/debug continuation:
 NO — for production / store / real money / unrestricted public internet exposure.
 
 Report path:
-  D:\MYOFFICE\TuneAI\TuneAI_Production_Readiness_Report.txt
+  D:\MYOFFICE\TuneAI\docs\Production_Readiness_Report.txt
 
 ================================================================================
 END OF REPORT
