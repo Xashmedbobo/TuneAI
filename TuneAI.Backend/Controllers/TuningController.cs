@@ -65,11 +65,7 @@ public class TuningController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
-            // AI failures / unsupported model / refunded attempts — not payment-required.
-            var isAiFailure = ex.Message.Contains("AI Tuning failed", StringComparison.OrdinalIgnoreCase);
-            return StatusCode(
-                isAiFailure ? StatusCodes.Status502BadGateway : StatusCodes.Status400BadRequest,
-                new { message = ex.Message });
+            return BadRequest(new { message = ex.Message });
         }
         catch (Exception ex)
         {
@@ -157,8 +153,15 @@ public class TuningController : ControllerBase
     public async Task<ActionResult<object>> ToggleFavorite(Guid imageId, CancellationToken ct)
     {
         var userId = GetCurrentUserId();
-        var isFavorite = await _tuningService.ToggleFavoriteAsync(imageId, userId, ct);
-        return Ok(new { imageId, isFavorite });
+        try
+        {
+            var isFavorite = await _tuningService.ToggleFavoriteAsync(imageId, userId, ct);
+            return Ok(new { imageId, isFavorite });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
     }
 
     private Guid GetCurrentUserId()

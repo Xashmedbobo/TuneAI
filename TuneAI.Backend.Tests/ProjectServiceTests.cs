@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using TuneAI.Backend.Configuration;
 using TuneAI.Backend.Data;
 using TuneAI.Backend.Data.Entities;
 using TuneAI.Backend.DTOs;
 using TuneAI.Backend.Services.Implementations;
+using TuneAI.Backend.Services.Interfaces;
 
 namespace TuneAI.Backend.Tests;
 
@@ -17,12 +20,25 @@ public class ProjectServiceTests
         return new TuneAIDbContext(options);
     }
 
+    private static ProjectService CreateService(TuneAIDbContext db, IMediaBlobStore? store = null)
+    {
+        var creditService = new CreditService(
+            db,
+            Options.Create(new CreditPricingOptions()),
+            new TestHostEnvironment { EnvironmentName = "Development" },
+            NullLogger<CreditService>.Instance);
+        return new ProjectService(
+            db,
+            store ?? new SqlMediaBlobStore(),
+            creditService,
+            NullLogger<ProjectService>.Instance);
+    }
+
     [Fact]
     public async Task GetUserProjects_OnlyReturnsProjectsOwnedByUser()
     {
-        // Arrange
         using var db = CreateDbContext();
-        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
+        var service = CreateService(db);
 
         var userA = Guid.NewGuid();
         var userB = Guid.NewGuid();
@@ -31,11 +47,9 @@ public class ProjectServiceTests
         await service.CreateProjectAsync(userA, new CreateCarProjectDto("Car A2", "Toyota", "Supra", 2021, null));
         await service.CreateProjectAsync(userB, new CreateCarProjectDto("Car B1", "BMW", "M3", 2022, null));
 
-        // Act
         var resultUserA = await service.GetUserProjectsAsync(userA);
         var resultUserB = await service.GetUserProjectsAsync(userB);
 
-        // Assert
         Assert.Equal(2, resultUserA.TotalCount);
         Assert.All(resultUserA.Items, p => Assert.Equal(userA, p.UserId));
 
@@ -46,16 +60,14 @@ public class ProjectServiceTests
     [Fact]
     public async Task GetProjectById_WhenUserDoesNotOwnProject_ThrowsKeyNotFoundException()
     {
-        // Arrange
         using var db = CreateDbContext();
-        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
+        var service = CreateService(db);
 
         var ownerId = Guid.NewGuid();
         var strangerId = Guid.NewGuid();
 
         var project = await service.CreateProjectAsync(ownerId, new CreateCarProjectDto("Owner Car", "Audi", "RS6", 2023, null));
 
-        // Act & Assert (stranger trying to access owner's car project)
         await Assert.ThrowsAsync<KeyNotFoundException>(() =>
             service.GetProjectByIdAsync(project.Id, strangerId));
     }
@@ -63,17 +75,14 @@ public class ProjectServiceTests
     [Fact]
     public async Task SaveOriginalImage_WithOversizedBytes_ThrowsArgumentException()
     {
-        // Arrange
         using var db = CreateDbContext();
-        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
+        var service = CreateService(db);
 
         var userId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
 
-        // 31MB array (> 30MB limit)
         var oversizedBytes = new byte[31 * 1024 * 1024];
 
-        // Act & Assert
         await Assert.ThrowsAsync<ArgumentException>(() =>
             service.SaveOriginalImageAsync(project.Id, userId, oversizedBytes, "image/jpeg"));
     }
@@ -81,15 +90,13 @@ public class ProjectServiceTests
     [Fact]
     public async Task SaveOriginalImage_WithInvalidContentType_ThrowsArgumentException()
     {
-        // Arrange
         using var db = CreateDbContext();
-        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
+        var service = CreateService(db);
 
         var userId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
         var validBytes = MinimalPngBytes();
 
-        // Act & Assert
         await Assert.ThrowsAsync<ArgumentException>(() =>
             service.SaveOriginalImageAsync(project.Id, userId, validBytes, "application/pdf"));
     }
@@ -98,7 +105,7 @@ public class ProjectServiceTests
     public async Task SaveOriginalImage_WithSpoofedMimeButInvalidMagicBytes_ThrowsArgumentException()
     {
         using var db = CreateDbContext();
-        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
+        var service = CreateService(db);
 
         var userId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
@@ -112,7 +119,7 @@ public class ProjectServiceTests
     public async Task SaveOriginalImage_WithValidPngMagicBytes_StoresSniffedContentType()
     {
         using var db = CreateDbContext();
-        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
+        var service = CreateService(db);
 
         var userId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
@@ -129,7 +136,7 @@ public class ProjectServiceTests
     public async Task SaveOriginalImage_WithOctetStreamContentType_AcceptsWhenMagicBytesValid()
     {
         using var db = CreateDbContext();
-        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
+        var service = CreateService(db);
 
         var userId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("Car", "Make", "Model", 2020, null));
@@ -145,18 +152,66 @@ public class ProjectServiceTests
     [Fact]
     public async Task GetOriginalImage_WhenUserDoesNotOwnProject_ThrowsKeyNotFoundException()
     {
-        // Arrange
         using var db = CreateDbContext();
-        var service = new ProjectService(db, new SqlMediaBlobStore(), NullLogger<ProjectService>.Instance);
+        var service = CreateService(db);
 
         var ownerId = Guid.NewGuid();
         var strangerId = Guid.NewGuid();
         var project = await service.CreateProjectAsync(ownerId, new CreateCarProjectDto("Owner Car", "Audi", "R8", 2022, null));
         await service.SaveOriginalImageAsync(project.Id, ownerId, MinimalPngBytes(), "image/png");
 
-        // Act & Assert (stranger should not be able to retrieve owner's vehicle image bytes)
         await Assert.ThrowsAsync<KeyNotFoundException>(() =>
             service.GetOriginalImageAsync(project.Id, strangerId));
+    }
+
+    [Fact]
+    public async Task DeleteProject_WithInFlightGeneration_RefundsDeductedCredits()
+    {
+        using var db = CreateDbContext();
+        var service = CreateService(db);
+
+        var user = new User
+        {
+            Email = "delete-refund@tuneai.app",
+            DisplayName = "Delete",
+            PasswordHash = "h",
+            AvailableCredits = 4
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var project = await service.CreateProjectAsync(
+            user.Id,
+            new CreateCarProjectDto("InFlight Car", "Ford", "Mustang", 2020, null));
+
+        var request = new GenerationRequest
+        {
+            UserId = user.Id,
+            CarProjectId = project.Id,
+            Prompt = "in flight",
+            Style = "sport",
+            Status = "Processing",
+            CreditsCost = 1,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        db.GenerationRequests.Add(request);
+        db.CreditTransactions.Add(new CreditTransaction
+        {
+            UserId = user.Id,
+            Amount = -1,
+            TransactionType = "GenerationUsage",
+            GenerationRequestId = request.Id,
+            Description = "in-flight debit",
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var deleted = await service.DeleteProjectAsync(project.Id, user.Id);
+        Assert.True(deleted);
+        Assert.Equal(5, (await db.Users.FindAsync(user.Id))!.AvailableCredits);
+        // GenerationRequestId is cleared before cascade delete; assert refund by type/amount.
+        Assert.True(await db.CreditTransactions.AnyAsync(t =>
+            t.UserId == user.Id && t.TransactionType == "Refund" && t.Amount == 1));
     }
 
     [Fact]
@@ -168,13 +223,13 @@ public class ProjectServiceTests
         {
             using var db = CreateDbContext();
             var env = new TestHostEnvironment { ContentRootPath = root, EnvironmentName = "Development" };
-            var opts = Microsoft.Extensions.Options.Options.Create(new Configuration.MediaStorageOptions
+            var opts = Options.Create(new MediaStorageOptions
             {
                 Provider = "FileSystem",
                 RootPath = "media"
             });
             var store = new FileSystemMediaBlobStore(env, opts, NullLogger<FileSystemMediaBlobStore>.Instance);
-            var service = new ProjectService(db, store, NullLogger<ProjectService>.Instance);
+            var service = CreateService(db, store);
 
             var userId = Guid.NewGuid();
             var project = await service.CreateProjectAsync(userId, new CreateCarProjectDto("FS Car", "Mazda", "MX-5", 2019, null));

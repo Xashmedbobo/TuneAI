@@ -94,67 +94,81 @@ public class TuningService : ITuningService
 
     public async Task ProcessQueuedGenerationAsync(Guid generationRequestId, CancellationToken ct = default)
     {
-        var genRequest = await _dbContext.GenerationRequests
-            .FirstOrDefaultAsync(r => r.Id == generationRequestId, ct);
-
-        if (genRequest == null)
+        GenerationRequest? genRequest = null;
+        try
         {
-            _logger.LogWarning("Queued generation {RequestId} not found — skipping.", generationRequestId);
-            return;
-        }
+            genRequest = await _dbContext.GenerationRequests
+                .FirstOrDefaultAsync(r => r.Id == generationRequestId, ct);
 
-        if (genRequest.Status is not ("Pending" or "Processing"))
+            if (genRequest == null)
+            {
+                _logger.LogWarning("Queued generation {RequestId} not found — skipping.", generationRequestId);
+                return;
+            }
+
+            if (genRequest.Status is not ("Pending" or "Processing"))
+            {
+                _logger.LogInformation(
+                    "Queued generation {RequestId} already in status {Status} — skipping.",
+                    generationRequestId,
+                    genRequest.Status);
+                return;
+            }
+
+            var project = await _dbContext.CarProjects
+                .FirstOrDefaultAsync(p => p.Id == genRequest.CarProjectId, ct);
+
+            if (project == null)
+            {
+                await FailAndRefundAsync(
+                    genRequest,
+                    "PROJECT_MISSING",
+                    "Car project was deleted before generation finished.",
+                    CancellationToken.None);
+                return;
+            }
+
+            if (genRequest.Status == "Pending")
+            {
+                genRequest.Status = "Processing";
+                await _dbContext.SaveChangesAsync(ct);
+            }
+
+            var originalImageBytes = await ResolveOriginalImageBytesAsync(project, ct);
+            var hasOriginalImage = originalImageBytes is { Length: > 0 };
+            var fullTuningPrompt = BuildTuningPrompt(
+                project,
+                hasOriginalImage,
+                genRequest.Prompt,
+                genRequest.Style,
+                genRequest.TargetParts);
+
+            await RunOpenAiAndFinalizeAsync(
+                genRequest,
+                project,
+                hasOriginalImage,
+                originalImageBytes,
+                fullTuningPrompt,
+                genRequest.Style,
+                throwOnFailure: false,
+                ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            _logger.LogInformation(
-                "Queued generation {RequestId} already in status {Status} — skipping.",
-                generationRequestId,
-                genRequest.Status);
-            return;
+            throw;
         }
-
-        var project = await _dbContext.CarProjects
-            .FirstOrDefaultAsync(p => p.Id == genRequest.CarProjectId, ct);
-
-        if (project == null)
+        catch (Exception ex)
         {
-            genRequest.Status = "Failed";
-            genRequest.ErrorCode = "PROJECT_MISSING";
-            genRequest.ErrorMessage = "Car project was deleted before generation finished.";
-            genRequest.CompletedAtUtc = DateTime.UtcNow;
-            await _dbContext.SaveChangesAsync(CancellationToken.None);
-            await _creditService.RefundCreditsAtomicAsync(
-                genRequest.UserId,
-                genRequest.CreditsCost,
-                $"Refund for failed generation request {genRequest.Id}: project missing",
-                genRequest.Id,
-                CancellationToken.None);
-            return;
+            _logger.LogError(ex, "Unhandled error while processing generation {RequestId}.", generationRequestId);
+            if (genRequest != null && genRequest.Status is "Pending" or "Processing")
+            {
+                await FailAndRefundAsync(
+                    genRequest,
+                    "WORKER_ERROR",
+                    "Generation failed due to an unexpected server error.",
+                    CancellationToken.None);
+            }
         }
-
-        if (genRequest.Status == "Pending")
-        {
-            genRequest.Status = "Processing";
-            await _dbContext.SaveChangesAsync(ct);
-        }
-
-        var originalImageBytes = await ResolveOriginalImageBytesAsync(project, ct);
-        var hasOriginalImage = originalImageBytes is { Length: > 0 };
-        var fullTuningPrompt = BuildTuningPrompt(
-            project,
-            hasOriginalImage,
-            genRequest.Prompt,
-            genRequest.Style,
-            genRequest.TargetParts);
-
-        await RunOpenAiAndFinalizeAsync(
-            genRequest,
-            project,
-            hasOriginalImage,
-            originalImageBytes,
-            fullTuningPrompt,
-            genRequest.Style,
-            throwOnFailure: false,
-            ct);
     }
 
     private async Task<(GenerationRequest Request, CarProject Project, bool HasOriginalImage, byte[]? OriginalImageBytes, string FullTuningPrompt, string StyleForNotification)> PrepareGenerationAsync(
@@ -290,7 +304,6 @@ public class TuningService : ITuningService
         CancellationToken ct)
     {
         var userId = genRequest.UserId;
-        var creditsCost = genRequest.CreditsCost;
 
         OpenAIGenerationResult aiResult;
         try
@@ -347,20 +360,10 @@ public class TuningService : ITuningService
         if (!aiResult.IsSuccess || aiResult.ImageBytes == null)
         {
             var sanitizedMsg = OpenAIOptions.SanitizeErrorMessage(aiResult.ErrorMessage ?? "Unknown OpenAI generation error.");
-            genRequest.Status = "Failed";
-            genRequest.ErrorCode = aiResult.ErrorCode ?? "GENERATION_FAILED";
-            genRequest.ErrorMessage = sanitizedMsg;
-            genRequest.CompletedAtUtc = DateTime.UtcNow;
-
-            // Commit failure state using CancellationToken.None so client disconnection never aborts cleanup
-            await _dbContext.SaveChangesAsync(CancellationToken.None);
-
-            // Refund credits exactly once
-            await _creditService.RefundCreditsAtomicAsync(
-                userId,
-                creditsCost,
-                $"Refund for failed generation request {genRequest.Id}: [{genRequest.ErrorCode}]",
-                genRequest.Id,
+            await FailAndRefundAsync(
+                genRequest,
+                aiResult.ErrorCode ?? "GENERATION_FAILED",
+                sanitizedMsg,
                 CancellationToken.None);
 
             _logger.LogWarning("Generation request {RequestId} failed with code {ErrorCode}. User refunded.",
@@ -374,67 +377,102 @@ public class TuningService : ITuningService
             return MapToDto(genRequest, Array.Empty<Guid>());
         }
 
-        if (!ImageDimensionReader.TryGetDimensions(aiResult.ImageBytes, out var outWidth, out var outHeight)
-            && !ImageDimensionReader.TryParseSizeToken(genRequest.Resolution, out outWidth, out outHeight))
-        {
-            outWidth = 1024;
-            outHeight = 1024;
-        }
-
-        var imageId = Guid.NewGuid();
-        var blobKey = await _mediaBlobStore.PutAsync("generated", imageId, aiResult.ImageBytes, CancellationToken.None);
-        var storeInline = _mediaBlobStore.PreferInlineDatabaseBytes || string.IsNullOrWhiteSpace(blobKey);
-
-        var generatedImage = new GeneratedImage
-        {
-            Id = imageId,
-            GenerationRequestId = genRequest.Id,
-            CarProjectId = project.Id,
-            ImageData = storeInline ? aiResult.ImageBytes : Array.Empty<byte>(),
-            BlobKey = storeInline ? null : blobKey,
-            ContentType = DetectGeneratedContentType(aiResult.ImageBytes),
-            SizeBytes = aiResult.ImageBytes.Length,
-            Width = outWidth,
-            Height = outHeight,
-            RevisedPrompt = aiResult.RevisedPrompt,
-            IsFavorite = false,
-            CreatedAtUtc = DateTime.UtcNow
-        };
-
-        _dbContext.GeneratedImages.Add(generatedImage);
-
-        genRequest.Status = "Completed";
-        genRequest.CompletedAtUtc = DateTime.UtcNow;
-        project.UpdatedAtUtc = DateTime.UtcNow;
-
-        var notifTitle = "Tuning Concept Ready!";
-        var notifBody = $"Your {styleForNotification} concept for {project.Title} has been successfully rendered.";
-        _dbContext.Notifications.Add(new Notification
-        {
-            UserId = userId,
-            Title = notifTitle,
-            Message = notifBody,
-            Type = "GenerationCompleted"
-        });
-
-        await _dbContext.SaveChangesAsync(CancellationToken.None);
-
         try
         {
-            await _pushNotificationService.SendToUserAsync(userId, notifTitle, notifBody, CancellationToken.None);
+            if (!ImageDimensionReader.TryGetDimensions(aiResult.ImageBytes, out var outWidth, out var outHeight)
+                && !ImageDimensionReader.TryParseSizeToken(genRequest.Resolution, out outWidth, out outHeight))
+            {
+                outWidth = 1024;
+                outHeight = 1024;
+            }
+
+            var imageId = Guid.NewGuid();
+            var blobKey = await _mediaBlobStore.PutAsync("generated", imageId, aiResult.ImageBytes, CancellationToken.None);
+            var storeInline = _mediaBlobStore.PreferInlineDatabaseBytes || string.IsNullOrWhiteSpace(blobKey);
+
+            var generatedImage = new GeneratedImage
+            {
+                Id = imageId,
+                GenerationRequestId = genRequest.Id,
+                CarProjectId = project.Id,
+                ImageData = storeInline ? aiResult.ImageBytes : Array.Empty<byte>(),
+                BlobKey = storeInline ? null : blobKey,
+                ContentType = ImageContentTypeDetector.DetectOrPng(aiResult.ImageBytes),
+                SizeBytes = aiResult.ImageBytes.Length,
+                Width = outWidth,
+                Height = outHeight,
+                RevisedPrompt = aiResult.RevisedPrompt,
+                IsFavorite = false,
+                CreatedAtUtc = DateTime.UtcNow
+            };
+
+            _dbContext.GeneratedImages.Add(generatedImage);
+
+            genRequest.Status = "Completed";
+            genRequest.CompletedAtUtc = DateTime.UtcNow;
+            project.UpdatedAtUtc = DateTime.UtcNow;
+
+            var notifTitle = "Tuning Concept Ready!";
+            var notifBody = $"Your {styleForNotification} concept for {project.Title} has been successfully rendered.";
+            _dbContext.Notifications.Add(new Notification
+            {
+                UserId = userId,
+                Title = notifTitle,
+                Message = notifBody,
+                Type = "GenerationCompleted"
+            });
+
+            await _dbContext.SaveChangesAsync(CancellationToken.None);
+
+            try
+            {
+                await _pushNotificationService.SendToUserAsync(userId, notifTitle, notifBody, CancellationToken.None);
+            }
+            catch (Exception pushEx)
+            {
+                _logger.LogWarning(pushEx, "Push notification failed for user {UserId} after generation {RequestId}", userId, genRequest.Id);
+            }
+
+            _logger.LogInformation(
+                "Generation request {RequestId} completed successfully. Saved {Bytes} bytes via {Provider}.",
+                genRequest.Id,
+                generatedImage.SizeBytes,
+                storeInline ? "Sql" : "Blob");
+
+            return MapToDto(genRequest, new List<Guid> { generatedImage.Id });
         }
-        catch (Exception pushEx)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(pushEx, "Push notification failed for user {UserId} after generation {RequestId}", userId, genRequest.Id);
+            _logger.LogError(ex, "Failed to persist successful OpenAI result for request {RequestId}.", genRequest.Id);
+            // Detach incomplete entities so FailAndRefund can save a clean Failed state.
+            foreach (var entry in _dbContext.ChangeTracker.Entries<GeneratedImage>()
+                         .Where(e => e.Entity.GenerationRequestId == genRequest.Id)
+                         .ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            foreach (var entry in _dbContext.ChangeTracker.Entries<Notification>()
+                         .Where(e => e.Entity.UserId == userId && e.State == EntityState.Added)
+                         .ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            await FailAndRefundAsync(
+                genRequest,
+                "PERSISTENCE_FAILED",
+                "Image was generated but could not be saved. Credits were refunded.",
+                CancellationToken.None);
+
+            if (throwOnFailure)
+            {
+                throw new InvalidOperationException(
+                    $"AI Tuning failed: Image was generated but could not be saved (Code: PERSISTENCE_FAILED). Your credit has been refunded.");
+            }
+
+            return MapToDto(genRequest, Array.Empty<Guid>());
         }
-
-        _logger.LogInformation(
-            "Generation request {RequestId} completed successfully. Saved {Bytes} bytes via {Provider}.",
-            genRequest.Id,
-            generatedImage.SizeBytes,
-            storeInline ? "Sql" : "Blob");
-
-        return MapToDto(genRequest, new List<Guid> { generatedImage.Id });
     }
 
     private static TuningRequestDto MapToDto(
@@ -563,7 +601,10 @@ public class TuningService : ITuningService
         var image = await _dbContext.GeneratedImages
             .FirstOrDefaultAsync(img => img.Id == imageId && (img.CarProject!.UserId == userId || img.GenerationRequest!.UserId == userId), ct);
 
-        if (image == null) return false;
+        if (image == null)
+        {
+            throw new KeyNotFoundException("Generated image not found or access denied.");
+        }
 
         image.IsFavorite = !image.IsFavorite;
         await _dbContext.SaveChangesAsync(ct);
@@ -572,7 +613,7 @@ public class TuningService : ITuningService
 
     /// <summary>
     /// Blocks a second generate while one is Pending/Processing.
-    /// Stale in-flight rows older than ~2× OpenAI timeout are auto-failed so users are not stuck.
+    /// Stale in-flight rows older than ~2× OpenAI timeout are auto-failed and refunded so users are not stuck.
     /// </summary>
     private async Task EnsureNoActiveGenerationAsync(Guid userId, CancellationToken ct)
     {
@@ -589,13 +630,13 @@ public class TuningService : ITuningService
         {
             foreach (var request in stale)
             {
-                request.Status = "Failed";
-                request.ErrorCode = "STALE_TIMEOUT";
-                request.ErrorMessage = "Previous generation timed out and was cancelled.";
-                request.CompletedAtUtc = DateTime.UtcNow;
+                await FailAndRefundAsync(
+                    request,
+                    "STALE_TIMEOUT",
+                    "Previous generation timed out and was cancelled.",
+                    ct);
             }
 
-            await _dbContext.SaveChangesAsync(ct);
             _logger.LogWarning(
                 "Auto-failed {Count} stale in-flight generation(s) for user {UserId}.",
                 stale.Count,
@@ -612,9 +653,31 @@ public class TuningService : ITuningService
     }
 
     /// <summary>
-    /// For image-to-image edits, prefer the uploaded photo's pixel size (mapped to an OpenAI-legal size).
-    /// Text-to-image keeps the client/default resolution.
+    /// Marks a request Failed and refunds credits only when a GenerationUsage debit exists for it.
     /// </summary>
+    private async Task FailAndRefundAsync(
+        GenerationRequest request,
+        string errorCode,
+        string errorMessage,
+        CancellationToken ct)
+    {
+        if (request.Status is "Pending" or "Processing")
+        {
+            request.Status = "Failed";
+            request.ErrorCode = errorCode;
+            request.ErrorMessage = errorMessage;
+            request.CompletedAtUtc = DateTime.UtcNow;
+            await _dbContext.SaveChangesAsync(ct);
+        }
+
+        await _creditService.RefundGenerationIfDebitedAsync(
+            request.UserId,
+            request.CreditsCost,
+            request.Id,
+            $"Refund for failed generation request {request.Id}: [{errorCode}]",
+            ct);
+    }
+
     private string ResolveOutputResolution(
         bool hasOriginalImage,
         byte[]? originalImageBytes,
@@ -641,22 +704,5 @@ public class TuningService : ITuningService
             "Resolved generation size {Resolved} from original {Width}x{Height} (model {Model}).",
             resolved, width, height, openAiModel);
         return resolved;
-    }
-
-    private static string DetectGeneratedContentType(byte[] bytes)
-    {
-        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
-        {
-            return "image/jpeg";
-        }
-
-        if (bytes.Length >= 12
-            && bytes[0] == (byte)'R' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'F'
-            && bytes[8] == (byte)'W' && bytes[9] == (byte)'E' && bytes[10] == (byte)'B' && bytes[11] == (byte)'P')
-        {
-            return "image/webp";
-        }
-
-        return "image/png";
     }
 }

@@ -645,6 +645,19 @@ public class TuningServiceTests
         });
         await db.SaveChangesAsync();
 
+        // Stale request had a real debit — must be refunded when auto-failed.
+        db.CreditTransactions.Add(new CreditTransaction
+        {
+            UserId = user.Id,
+            Amount = -1,
+            TransactionType = "GenerationUsage",
+            GenerationRequestId = (await db.GenerationRequests.SingleAsync(r => r.Prompt == "stuck")).Id,
+            Description = "stale debit",
+            CreatedAtUtc = DateTime.UtcNow.AddMinutes(-30)
+        });
+        user.AvailableCredits = 4;
+        await db.SaveChangesAsync();
+
         var dto = new CreateTuningRequestDto(project.Id, "Fresh render", "sport", null, "1024x1024");
         var result = await tuningService.CreateGenerationRequestAsync(user.Id, dto);
 
@@ -652,6 +665,10 @@ public class TuningServiceTests
         var stale = await db.GenerationRequests.SingleAsync(r => r.Prompt == "stuck");
         Assert.Equal("Failed", stale.Status);
         Assert.Equal("STALE_TIMEOUT", stale.ErrorCode);
+        Assert.True(await db.CreditTransactions.AnyAsync(t =>
+            t.GenerationRequestId == stale.Id && t.TransactionType == "Refund"));
+        // Stale refund (+1) then new generation debit (-1) → back to 4.
+        Assert.Equal(4, (await db.Users.FindAsync(user.Id))!.AvailableCredits);
     }
 
     private static byte[] BuildPngHeader(int width, int height)

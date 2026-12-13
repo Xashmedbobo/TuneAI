@@ -81,7 +81,14 @@ public sealed class FileSystemMediaBlobStore : IMediaBlobStore
         if (file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
         if (!file.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)) return null;
         var full = Path.GetFullPath(Path.Combine(_root, category, file));
-        if (!full.StartsWith(_root, StringComparison.OrdinalIgnoreCase)) return null;
+        var rootPrefix = _root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                         + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(full, _root, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
         return full;
     }
 
