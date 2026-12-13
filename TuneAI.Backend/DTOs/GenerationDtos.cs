@@ -28,19 +28,6 @@ public record TuningRequestDto(
     List<Guid> FavoriteImageIds
 );
 
-public record GeneratedImageMetadataDto(
-    Guid Id,
-    Guid GenerationRequestId,
-    Guid CarProjectId,
-    string ContentType,
-    long SizeBytes,
-    int Width,
-    int Height,
-    string? RevisedPrompt,
-    bool IsFavorite,
-    DateTime CreatedAtUtc
-);
-
 public record TuningStyleOptionDto(
     string Id,
     string Name,

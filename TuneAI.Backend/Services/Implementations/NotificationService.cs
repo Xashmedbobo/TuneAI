@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using TuneAI.Backend.Data;
-using TuneAI.Backend.Data.Entities;
 using TuneAI.Backend.DTOs;
 using TuneAI.Backend.Services.Interfaces;
 
@@ -9,12 +8,10 @@ namespace TuneAI.Backend.Services.Implementations;
 public class NotificationService : INotificationService
 {
     private readonly TuneAIDbContext _dbContext;
-    private readonly ILogger<NotificationService> _logger;
 
-    public NotificationService(TuneAIDbContext dbContext, ILogger<NotificationService> logger)
+    public NotificationService(TuneAIDbContext dbContext)
     {
         _dbContext = dbContext;
-        _logger = logger;
     }
 
     public async Task<List<NotificationDto>> GetUserNotificationsAsync(Guid userId, int limit = 30, CancellationToken ct = default)
@@ -54,20 +51,5 @@ public class NotificationService : INotificationService
         return await _dbContext.Notifications
             .AsNoTracking()
             .CountAsync(n => n.UserId == userId && !n.IsRead, ct);
-    }
-
-    public async Task CreateNotificationAsync(Guid userId, string title, string message, string type, CancellationToken ct = default)
-    {
-        _dbContext.Notifications.Add(new Notification
-        {
-            UserId = userId,
-            Title = title,
-            Message = message,
-            Type = type,
-            IsRead = false,
-            CreatedAtUtc = DateTime.UtcNow
-        });
-
-        await _dbContext.SaveChangesAsync(ct);
     }
 }

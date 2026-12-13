@@ -43,8 +43,3 @@ public record AdminUpdateUserCreditsDto(
     int CreditAdjustment,
     string Reason
 );
-
-public record AdminUpdatePricingDto(
-    string Key,
-    int Value
-);
